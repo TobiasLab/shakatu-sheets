@@ -175,7 +175,6 @@ export const aphrodonTemple: GrindSpotProfile = {
         commonDrops.ancientSpiritDust,
         commonDrops.caphrasStone,
         commonDrops.sealedBlackMagicCrystal,
-        commonDrops.corruptOil,
         commonDrops.nevsFragment,
         vendor("WON Origin Shard", 821_430, 12_000_000),
         vendor("WON Wandering Origin Crystal", 15_294, 1_200_000_000),
@@ -185,16 +184,6 @@ export const aphrodonTemple: GrindSpotProfile = {
         market("Apeiron Earring", 11_898),
         vendor("Broken Vestige of Goldroot", 980_139, 3_000_000_000),
         commonDrops.fusionShard,
-        commonDrops.refinedOrigin,
-        commonDrops.refinedEssence,
-        commonDrops.sunsetPigmentEdana,
-        commonDrops.sunsetLusterEdana,
-        commonDrops.crimsonLusterSovereign,
-        commonDrops.crimsonPigmentSovereign,
-        commonDrops.violetLusterSovereign,
-        commonDrops.violetPigmentSovereign,
-        commonDrops.violetPigmentEdana,
-        commonDrops.violetLusterEdana,
         vendor("Embers of Ynix - Armor", 821_462, 0),
     ],
 };
@@ -208,7 +197,7 @@ export const hermesiaInnerCastle: GrindSpotProfile = {
         commonDrops.blackStone,
         commonDrops.ancientSpiritDust,
         commonDrops.caphrasStone,
-        commonDrops.corruptOil,
+        commonDrops.sealedBlackMagicCrystal,
         commonDrops.nevsFragment,
         vendor("BON Origin Shard", 821_431, 15_000_000),
         vendor("BON Wandering Origin Crystal", 15_295, 1_500_000_000),
@@ -220,16 +209,6 @@ export const hermesiaInnerCastle: GrindSpotProfile = {
         commonDrops.fusionShard,
         commonDrops.silentFragment,
         commonDrops.silentCrystal,
-        commonDrops.refinedOrigin,
-        commonDrops.refinedEssence,
-        commonDrops.sunsetPigmentEdana,
-        commonDrops.sunsetLusterEdana,
-        commonDrops.crimsonPigmentSovereign,
-        commonDrops.crimsonLusterSovereign,
-        commonDrops.violetLusterSovereign,
-        commonDrops.violetLusterEdana,
-        commonDrops.violetPigmentSovereign,
-        commonDrops.violetPigmentEdana,
         vendor("Embers of Ynix - Helmet", 821_461, 0),
     ],
 };
@@ -297,8 +276,12 @@ export function getGrindSpotDrops(id: string): DropTemplate[] {
     return [...drops, ...supplementalDrops.filter((drop) => !spotKeys.has(drop.garmothKey))];
 }
 
+// Loot a patch removed from a spot keeps its icon in sessions recorded there earlier, taken from a spot that still
+// drops it.
 export function getDropIcon(grindSpotId: string, name: string): string | undefined {
-    return getGrindSpotDrops(grindSpotId).find((drop) => drop.name === name)?.icon;
+    const named = (drop: DropTemplate) => drop.name === name;
+    const drop = getGrindSpotDrops(grindSpotId).find(named) ?? grindSpots.flatMap((spot) => spot.drops).find(named);
+    return drop?.icon;
 }
 
 export function getMarketItemIds(grindSpotId: string): number[] {

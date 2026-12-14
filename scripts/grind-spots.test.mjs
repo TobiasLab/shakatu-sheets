@@ -33,6 +33,20 @@ describe("bundled grind spots", () => {
         }
     });
 
+    it("drops loot the highest-tier patches removed from Aphrodon and Hermesia but keeps its icon for older sessions", () => {
+        for (const spotId of ["aphrodon-temple", "hermesia-inner-castle"]) {
+            const names = getGrindSpotDrops(spotId).map((drop) => drop.name);
+            expect(names).toContain("Sealed Black Magic Crystal");
+            for (const name of ["Corrupt Oil of Immortality", "Refined Origin of Hunger"]) {
+                expect(names).not.toContain(name);
+                expect(getDropIcon(spotId, name)).toBe(getDropIcon("magaia-temple", name));
+            }
+            expect(names.some((name) => name.includes("Primordial"))).toBe(false);
+        }
+        expect(getDropIcon("magaia-temple", "Corrupt Oil of Immortality")).toBe("/items/garmoth/1178.webp");
+        expect(getDropIcon("aphrodon-temple", "Not a drop")).toBeUndefined();
+    });
+
     it("makes supplemental drops recognizable and priced at every spot without duplicate entries", () => {
         for (const spot of grindSpots) {
             const drops = getGrindSpotDrops(spot.id);
