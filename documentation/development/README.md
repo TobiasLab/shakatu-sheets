@@ -195,17 +195,30 @@ Other drops use Garmoth's supplied fixed valuation, which may represent conversi
 Repeated drop keys are deduplicated; identically named treasure pieces are distinguished with their API keys.
 Four event entries without artwork use the existing artifact icon. Catalog and icons work offline without an API key.
 
-Aresion Temple, Scales of Judgment, and Event Horizon carry the December 17, 2026 patch by hand, because Garmoth did not
-list it yet: Condensed Twilight Echo III replaces the Twilight of the End accessories, and Aresion and Scales lose the
-highest-tier loot. A refresh overwrites these edits, so restore them until Garmoth's metadata includes the patch. The
-Echo is bound and has no market price of its own; its `marketItemId` is Twilight of the End - Earring, one of the
+Garmoth did not list the December 17, 2026 patch yet, so some imported spots carry it by hand. A refresh overwrites
+these edits, so restore them until Garmoth's metadata includes the patch:
+
+- Aresion Temple, Scales of Judgment, and Event Horizon drop Condensed Twilight Echo III instead of the Twilight of the
+  End accessories, and Aresion and Scales lose the highest-tier loot.
+- Aetherion, Nymphamare, Orbita, and Tenebraum Castle and the Dark Energy Floodlands gain Crystallized Despair and
+  Essence of Dawn.
+- Honglim Base gains Essence of Dawn.
+- Gyfin Rhasia Underground gains Void Tainted Whispers, and its junk loot becomes Bronze Fragment of Deep Delusion.
+- Orzekea gains Kabua's and Dehkia's Fragments and Artifacts and Ah'krad.
+- Jade Starlight Forest gains Essence of Dawn and the Stalwart Fortitude, Dogged Patience, and Unyielding Spirit
+  crystals. Its junk loot becomes Shining Starlit Jade Powder, and the Dreadwinter Guardian no longer appears.
+
+The Echo is bound and has no market price of its own; its `marketItemId` is Twilight of the End - Earring, one of the
 accessories it opens into. Opening one shows that accessory as loot, which those spots no longer track; at Aphrodon
-Temple, which still drops the Earring, an Earring from an Echo opened during capture is counted again. Garmoth's
-metadata has no Echo keys yet, so Echoes are marked `garmothUnlisted`, which keeps them out of the upload mapping;
-remove the mark from `twilightEcho` once Garmoth lists them (a refresh clears it on imported spots). Loot that no spot
-drops any more goes in `retiredDrops` in `src/data/grindSpots.ts`, which keeps its icon and today's price in older
-sessions and keeps recognition from reading it as a similar current drop. Its own price is no longer fetched, so its
-`marketItemId` must name an item some spot still drops.
+Temple, which still drops the Earring, an Earring from an Echo opened during capture is counted again.
+
+Items whose keys Garmoth's metadata lacks, such as the Echoes and the two new junk items, are marked `garmothUnlisted`,
+which keeps them out of the upload mapping. A refresh clears the mark on imported spots; remove it from `twilightEcho`
+once Garmoth lists the Echoes.
+
+Loot that no spot drops any more goes in `retiredDrops` in `src/data/grindSpots.ts`, which keeps its icon and today's
+price in older sessions and keeps recognition from reading it as a similar current drop. Prices are fetched only for
+loot some spot drops, so the `marketItemId` of a retired market item must name such an item.
 
 Garmoth's grind buffs for uploads are refreshed separately, so a problem in the spot data does not block them:
 

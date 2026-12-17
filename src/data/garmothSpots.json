@@ -2679,6 +2679,53 @@
                 "marketItemId": 768160
             },
             {
+                "name": "Kabua's Fragment",
+                "icon": "/items/garmoth/59881.webp",
+                "garmothKey": "59881_0",
+                "valuation": "market",
+                "unitPrice": null,
+                "marketItemId": 59881
+            },
+            {
+                "name": "Kabua's Artifact",
+                "icon": "/items/garmoth/742269.webp",
+                "garmothKey": "742269_0",
+                "valuation": "market",
+                "unitPrice": null,
+                "marketItemId": 742269
+            },
+            {
+                "name": "Dehkia's Fragment",
+                "icon": "/items/garmoth/767091.webp",
+                "garmothKey": "767091_0",
+                "valuation": "market",
+                "unitPrice": null,
+                "marketItemId": 767091
+            },
+            {
+                "name": "Dehkia's Artifact - All Damage Reduction",
+                "icon": "/items/garmoth/748021.webp",
+                "garmothKey": "748021_0",
+                "valuation": "market",
+                "unitPrice": null,
+                "marketItemId": 748021
+            },
+            {
+                "name": "Dehkia's Artifact - All Evasion",
+                "icon": "/items/garmoth/748022.webp",
+                "garmothKey": "748022_0",
+                "valuation": "market",
+                "unitPrice": null,
+                "marketItemId": 748022
+            },
+            {
+                "name": "Ah'krad",
+                "icon": "/items/garmoth/6399.webp",
+                "garmothKey": "6399_0",
+                "valuation": "vendor",
+                "unitPrice": 114950000
+            },
+            {
                 "name": "Gem of Void",
                 "icon": "/items/garmoth/821182.webp",
                 "garmothKey": "821182_0",
@@ -3036,6 +3083,22 @@
                 "valuation": "market",
                 "unitPrice": null,
                 "marketItemId": 721003
+            },
+            {
+                "name": "Crystallized Despair",
+                "icon": "/items/garmoth/8411.webp",
+                "garmothKey": "8411_0",
+                "valuation": "market",
+                "unitPrice": null,
+                "marketItemId": 8411
+            },
+            {
+                "name": "Essence of Dawn",
+                "icon": "/items/garmoth/820979.webp",
+                "garmothKey": "820979_0",
+                "valuation": "market",
+                "unitPrice": null,
+                "marketItemId": 820979
             },
             {
                 "name": "Primordial Fragment",
@@ -5330,6 +5393,22 @@
                 "marketItemId": 721003
             },
             {
+                "name": "Crystallized Despair",
+                "icon": "/items/garmoth/8411.webp",
+                "garmothKey": "8411_0",
+                "valuation": "market",
+                "unitPrice": null,
+                "marketItemId": 8411
+            },
+            {
+                "name": "Essence of Dawn",
+                "icon": "/items/garmoth/820979.webp",
+                "garmothKey": "820979_0",
+                "valuation": "market",
+                "unitPrice": null,
+                "marketItemId": 820979
+            },
+            {
                 "name": "Herald's Crystal",
                 "icon": "/items/garmoth/821250.webp",
                 "garmothKey": "821250_0",
@@ -5531,6 +5610,22 @@
                 "marketItemId": 721003
             },
             {
+                "name": "Crystallized Despair",
+                "icon": "/items/garmoth/8411.webp",
+                "garmothKey": "8411_0",
+                "valuation": "market",
+                "unitPrice": null,
+                "marketItemId": 8411
+            },
+            {
+                "name": "Essence of Dawn",
+                "icon": "/items/garmoth/820979.webp",
+                "garmothKey": "820979_0",
+                "valuation": "market",
+                "unitPrice": null,
+                "marketItemId": 820979
+            },
+            {
                 "name": "Herald's Crystal",
                 "icon": "/items/garmoth/821250.webp",
                 "garmothKey": "821250_0",
@@ -5730,6 +5825,22 @@
                 "valuation": "market",
                 "unitPrice": null,
                 "marketItemId": 721003
+            },
+            {
+                "name": "Crystallized Despair",
+                "icon": "/items/garmoth/8411.webp",
+                "garmothKey": "8411_0",
+                "valuation": "market",
+                "unitPrice": null,
+                "marketItemId": 8411
+            },
+            {
+                "name": "Essence of Dawn",
+                "icon": "/items/garmoth/820979.webp",
+                "garmothKey": "820979_0",
+                "valuation": "market",
+                "unitPrice": null,
+                "marketItemId": 820979
             },
             {
                 "name": "Herald's Crystal",
@@ -7839,11 +7950,12 @@
         "garmothId": 97,
         "name": "Gyfin Rhasia Underground",
         "trash": {
-            "name": "Bronze Fragment of Delusion",
+            "name": "Bronze Fragment of Deep Delusion",
             "icon": "/items/garmoth/44516.webp",
-            "garmothKey": "44516_0",
+            "garmothKey": "980251_0",
             "valuation": "vendor",
-            "unitPrice": 25120
+            "unitPrice": 60524,
+            "garmothUnlisted": true
         },
         "drops": [
             {
@@ -7924,6 +8036,13 @@
                 "valuation": "market",
                 "unitPrice": null,
                 "marketItemId": 50801
+            },
+            {
+                "name": "Void Tainted Whispers",
+                "icon": "/items/garmoth/790694.webp",
+                "garmothKey": "790694_0",
+                "valuation": "vendor",
+                "unitPrice": 0
             },
             {
                 "name": "Elkarr",
@@ -8165,6 +8284,14 @@
                 "valuation": "market",
                 "unitPrice": null,
                 "marketItemId": 721003
+            },
+            {
+                "name": "Essence of Dawn",
+                "icon": "/items/garmoth/820979.webp",
+                "garmothKey": "820979_0",
+                "valuation": "market",
+                "unitPrice": null,
+                "marketItemId": 820979
             },
             {
                 "name": "WON Dawn Crystal - All AP",
@@ -8440,11 +8567,12 @@
         "garmothId": 110,
         "name": "Jade Starlight Forest",
         "trash": {
-            "name": "Starlit Jade Powder",
+            "name": "Shining Starlit Jade Powder",
             "icon": "/items/garmoth/44490.webp",
-            "garmothKey": "44490_0",
+            "garmothKey": "980250_0",
             "valuation": "vendor",
-            "unitPrice": 20140
+            "unitPrice": 131278,
+            "garmothUnlisted": true
         },
         "drops": [
             {
@@ -8469,6 +8597,38 @@
                 "valuation": "market",
                 "unitPrice": null,
                 "marketItemId": 721003
+            },
+            {
+                "name": "Essence of Dawn",
+                "icon": "/items/garmoth/820979.webp",
+                "garmothKey": "820979_0",
+                "valuation": "market",
+                "unitPrice": null,
+                "marketItemId": 820979
+            },
+            {
+                "name": "Crystal of Stalwart Fortitude",
+                "icon": "/items/garmoth/15258.webp",
+                "garmothKey": "15258_0",
+                "valuation": "market",
+                "unitPrice": null,
+                "marketItemId": 15258
+            },
+            {
+                "name": "Crystal of Dogged Patience",
+                "icon": "/items/garmoth/15259.webp",
+                "garmothKey": "15259_0",
+                "valuation": "market",
+                "unitPrice": null,
+                "marketItemId": 15259
+            },
+            {
+                "name": "Crystal of Unyielding Spirit",
+                "icon": "/items/garmoth/15260.webp",
+                "garmothKey": "15260_0",
+                "valuation": "market",
+                "unitPrice": null,
+                "marketItemId": 15260
             },
             {
                 "name": "Dragon Scale Fossil",
@@ -8538,13 +8698,6 @@
                 "valuation": "market",
                 "unitPrice": null,
                 "marketItemId": 766106
-            },
-            {
-                "name": "Erebjork, the Dreadwinter Guardian (Boss)",
-                "icon": "/items/garmoth/100000012.webp",
-                "garmothKey": "100000012_0",
-                "valuation": "vendor",
-                "unitPrice": 0
             },
             {
                 "name": "Iridescent Lightstone",
@@ -9475,6 +9628,22 @@
                 "marketItemId": 721003
             },
             {
+                "name": "Crystallized Despair",
+                "icon": "/items/garmoth/8411.webp",
+                "garmothKey": "8411_0",
+                "valuation": "market",
+                "unitPrice": null,
+                "marketItemId": 8411
+            },
+            {
+                "name": "Essence of Dawn",
+                "icon": "/items/garmoth/820979.webp",
+                "garmothKey": "820979_0",
+                "valuation": "market",
+                "unitPrice": null,
+                "marketItemId": 820979
+            },
+            {
                 "name": "Silent Fragment of Origin",
                 "icon": "/items/garmoth/821318.webp",
                 "garmothKey": "821318_0",
@@ -9781,6 +9950,22 @@
                 "valuation": "market",
                 "unitPrice": null,
                 "marketItemId": 721003
+            },
+            {
+                "name": "Crystallized Despair",
+                "icon": "/items/garmoth/8411.webp",
+                "garmothKey": "8411_0",
+                "valuation": "market",
+                "unitPrice": null,
+                "marketItemId": 8411
+            },
+            {
+                "name": "Essence of Dawn",
+                "icon": "/items/garmoth/820979.webp",
+                "garmothKey": "820979_0",
+                "valuation": "market",
+                "unitPrice": null,
+                "marketItemId": 820979
             },
             {
                 "name": "Distorted Fragment of Origin",
@@ -12619,6 +12804,22 @@
                 "valuation": "market",
                 "unitPrice": null,
                 "marketItemId": 721003
+            },
+            {
+                "name": "Crystallized Despair",
+                "icon": "/items/garmoth/8411.webp",
+                "garmothKey": "8411_0",
+                "valuation": "market",
+                "unitPrice": null,
+                "marketItemId": 8411
+            },
+            {
+                "name": "Essence of Dawn",
+                "icon": "/items/garmoth/820979.webp",
+                "garmothKey": "820979_0",
+                "valuation": "market",
+                "unitPrice": null,
+                "marketItemId": 820979
             },
             {
                 "name": "Distorted Fragment of Origin",

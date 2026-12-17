@@ -106,9 +106,10 @@ describe("buildGarmothUpload", () => {
             ];
             const preview = buildGarmothUpload(session);
             expect(preview.input.grindspotId).toBe(spot.garmothId);
-            expect(preview.input.drops[spot.trash.garmothKey]).toBe(100);
             expect(preview.input.total).toBe(100 * (spot.trash.unitPrice ?? 0));
-            expect(preview.omittedEntries).toEqual([]);
+            // Junk loot Garmoth does not list yet is named as omitted instead of sent.
+            expect(preview.input.drops[spot.trash.garmothKey]).toBe(spot.trash.garmothUnlisted ? undefined : 100);
+            expect(preview.omittedEntries).toEqual(spot.trash.garmothUnlisted ? [spot.trash.name] : []);
         }
     });
 

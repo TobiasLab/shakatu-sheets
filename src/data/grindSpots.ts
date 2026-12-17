@@ -137,6 +137,8 @@ export const zephyrosCastle: GrindSpotProfile = {
         commonDrops.ancientSpiritDust,
         commonDrops.caphrasStone,
         commonDrops.sealedBlackMagicCrystal,
+        market("Crystallized Despair", 8_411),
+        market("Essence of Dawn", 820_979),
         market("Distorted Fragment of Origin", 821_317),
         commonDrops.silentFragment,
         market("Distorted Crystal of Origin", 761_802),
@@ -244,9 +246,13 @@ export const grindSpots: GrindSpotProfile[] = [
     ...(importedSpots as GrindSpotProfile[]),
 ];
 
-// Loot that no spot drops since a patch, still found in older sessions and when opening a Condensed Twilight Echo.
-// Prices are fetched only for loot a spot drops, so the Earring, which shares their market price, prices these too.
+// Loot that no spot drops since a patch, still found in older sessions. The accessories also come from opening a
+// Condensed Twilight Echo; prices are fetched only for loot a spot drops, so the Earring, which shares their market
+// price, prices them too.
 export const retiredDrops: DropTemplate[] = [
+    vendor("Bronze Fragment of Delusion", 44_516, 25_120),
+    vendor("Starlit Jade Powder", 44_490, 20_140),
+    vendor("Erebjork, the Dreadwinter Guardian (Boss)", 100_000_012, 0),
     { ...market("Twilight of the End - Ring", 821_423), marketItemId: 821_422 },
     { ...market("Twilight of the End - Belt", 821_424), marketItemId: 821_422 },
     { ...market("Twilight of the End - Necklace", 821_421), marketItemId: 821_422 },
