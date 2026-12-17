@@ -9,6 +9,8 @@ export type DropTemplate = {
     valuation: Exclude<Valuation, "expense">;
     unitPrice: number | null;
     marketItemId?: number;
+    /** Garmoth does not know the item yet, so uploads leave it out of the item list. */
+    garmothUnlisted?: true;
 };
 
 export type GrindSpotProfile = {
@@ -31,6 +33,12 @@ function market(name: string, itemId: number): DropTemplate {
         unitPrice: null,
         marketItemId: itemId,
     };
+}
+
+// A bound box that opens into one Twilight of the End accessory. All of them share one market price, so the Earring,
+// which every tier offers, prices the box.
+function twilightEcho(tier: "I" | "II", itemId: number): DropTemplate {
+    return { ...market(`Condensed Twilight Echo ${tier}`, itemId), marketItemId: 821_422, garmothUnlisted: true };
 }
 
 function enhancement(name: string, iconId: number, subKey: number): DropTemplate {
@@ -58,21 +66,10 @@ const commonDrops = {
     ancientSpiritDust: vendor("Ancient Spirit Dust", 721_002, 151_200),
     caphrasStone: market("Caphras Stone", 721_003),
     sealedBlackMagicCrystal: market("Sealed Black Magic Crystal", 768_160),
-    corruptOil: market("Corrupt Oil of Immortality", 1_178),
     silentFragment: market("Silent Fragment of Origin", 821_318),
     silentCrystal: market("Silent Crystal of Origin", 761_803),
-    sunsetPigmentEdana: market("Sunset Primordial Pigment - Edana", 767_353),
-    sunsetLusterEdana: market("Sunset Primordial Luster - Edana", 821_459),
     nevsFragment: market("Nev's Fragment", 821_460),
     fusionShard: market("Fusion Shard", 821_471),
-    violetPigmentEdana: market("Violet Primordial Pigment - Edana", 767_296),
-    violetLusterEdana: market("Violet Primordial Luster - Edana", 821_343),
-    crimsonPigmentSovereign: market("Crimson Primordial Pigment - Sovereign", 767_293),
-    violetPigmentSovereign: market("Violet Primordial Pigment - Sovereign", 767_294),
-    crimsonLusterSovereign: market("Crimson Primordial Luster - Sovereign", 821_341),
-    violetLusterSovereign: market("Violet Primordial Luster - Sovereign", 821_342),
-    refinedEssence: market("Refined Essence of Devouring", 767_338),
-    refinedOrigin: market("Refined Origin of Hunger", 767_337),
 };
 
 export const sycraiaLower: GrindSpotProfile = {
@@ -203,8 +200,7 @@ export const hermesiaInnerCastle: GrindSpotProfile = {
         vendor("BON Wandering Origin Crystal", 15_295, 1_500_000_000),
         market("Apeiron Earring", 11_898),
         market("Apeiron Ring", 12_144),
-        market("Twilight of the End - Earring", 821_422),
-        market("Twilight of the End - Ring", 821_423),
+        twilightEcho("I", 890_106),
         vendor("Broken Vestige of Ebonmere", 980_140, 3_100_000_000),
         commonDrops.fusionShard,
         commonDrops.silentFragment,
@@ -222,13 +218,11 @@ export const magaiaTemple: GrindSpotProfile = {
         commonDrops.blackStone,
         commonDrops.ancientSpiritDust,
         commonDrops.caphrasStone,
-        commonDrops.corruptOil,
+        commonDrops.sealedBlackMagicCrystal,
         commonDrops.nevsFragment,
         vendor("JIN Origin Shard", 821_432, 17_000_000),
         vendor("JIN Wandering Origin Crystal", 15_296, 1_700_000_000),
-        market("Twilight of the End - Earring", 821_422),
-        market("Twilight of the End - Ring", 821_423),
-        market("Twilight of the End - Belt", 821_424),
+        twilightEcho("II", 890_107),
         market("Apeiron Earring", 11_898),
         market("Apeiron Ring", 12_144),
         market("Apeiron Belt", 12_298),
@@ -236,16 +230,6 @@ export const magaiaTemple: GrindSpotProfile = {
         commonDrops.fusionShard,
         commonDrops.silentCrystal,
         commonDrops.silentFragment,
-        commonDrops.refinedOrigin,
-        commonDrops.refinedEssence,
-        commonDrops.sunsetLusterEdana,
-        commonDrops.sunsetPigmentEdana,
-        commonDrops.violetLusterSovereign,
-        commonDrops.violetLusterEdana,
-        commonDrops.violetPigmentSovereign,
-        commonDrops.violetPigmentEdana,
-        commonDrops.crimsonLusterSovereign,
-        commonDrops.crimsonPigmentSovereign,
         vendor("Embers of Ynix - Shoes", 821_464, 0),
     ],
 };
@@ -258,6 +242,14 @@ export const grindSpots: GrindSpotProfile[] = [
     hermesiaInnerCastle,
     magaiaTemple,
     ...(importedSpots as GrindSpotProfile[]),
+];
+
+// Loot that no spot drops since a patch, still found in older sessions and when opening a Condensed Twilight Echo.
+// Prices are fetched only for loot a spot drops, so the Earring, which shares their market price, prices these too.
+export const retiredDrops: DropTemplate[] = [
+    { ...market("Twilight of the End - Ring", 821_423), marketItemId: 821_422 },
+    { ...market("Twilight of the End - Belt", 821_424), marketItemId: 821_422 },
+    { ...market("Twilight of the End - Necklace", 821_421), marketItemId: 821_422 },
 ];
 
 // Unknown IDs (spots no longer in the catalog) are shown as recorded.
@@ -276,12 +268,23 @@ export function getGrindSpotDrops(id: string): DropTemplate[] {
     return [...drops, ...supplementalDrops.filter((drop) => !spotKeys.has(drop.garmothKey))];
 }
 
-// Loot a patch removed from a spot keeps its icon in sessions recorded there earlier, taken from a spot that still
-// drops it.
-export function getDropIcon(grindSpotId: string, name: string): string | undefined {
+/** The items a Garmoth upload sends for a spot; `garmothMappings.json` lists the same ones for the backend. */
+export function getUploadDrops(spot: GrindSpotProfile): DropTemplate[] {
+    return [spot.trash, ...spot.drops].filter((drop) => !drop.garmothUnlisted);
+}
+
+// Loot a patch removed from a spot keeps its icon and market item in sessions recorded there earlier, taken from a spot
+// that still drops it or from the retired drops.
+export function findRecordedDrop(grindSpotId: string, name: string): DropTemplate | undefined {
     const named = (drop: DropTemplate) => drop.name === name;
-    const drop = getGrindSpotDrops(grindSpotId).find(named) ?? grindSpots.flatMap((spot) => spot.drops).find(named);
-    return drop?.icon;
+    return (
+        getGrindSpotDrops(grindSpotId).find(named) ??
+        [...grindSpots.flatMap((spot) => spot.drops), ...retiredDrops].find(named)
+    );
+}
+
+export function getDropIcon(grindSpotId: string, name: string): string | undefined {
+    return findRecordedDrop(grindSpotId, name)?.icon;
 }
 
 export function getMarketItemIds(grindSpotId: string): number[] {

@@ -2,6 +2,7 @@
 import { access, mkdir, readFile, writeFile } from "node:fs/promises";
 import {
     aphrodonTemple,
+    getUploadDrops,
     hermesiaInnerCastle,
     magaiaTemple,
     starsEnd,
@@ -88,7 +89,7 @@ const mappings = Object.fromEntries(
         spot.id,
         {
             garmothId: spot.garmothId,
-            drops: Object.fromEntries([spot.trash, ...spot.drops].map((item) => [item.name, item.garmothKey])),
+            drops: Object.fromEntries(getUploadDrops(spot).map((item) => [item.name, item.garmothKey])),
         },
     ]),
 );

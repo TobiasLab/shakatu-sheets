@@ -1,5 +1,5 @@
 import { type Dispatch, memo, type SetStateAction } from "react";
-import { getDropIcon, getGrindSpotDrops } from "../../data/grindSpots";
+import { findRecordedDrop, getDropIcon } from "../../data/grindSpots";
 import {
     analyticsSummary,
     type ConsistencyView,
@@ -45,7 +45,8 @@ export const HistoryAnalyticsPanel = memo(function HistoryAnalyticsPanel({
 }: {
     analytics: HistoryAnalytics;
     grindSpotId: string | null;
-    // Imported prices of the spot's market items in the filtered region; null without one spot and one region.
+    // Imported prices of the market items of the spot and its recorded loot in the filtered region; null without one spot
+    // and one region.
     prices: PriceImport[] | null;
     consistencyView: ConsistencyView;
     onConsistencyViewChange: (view: ConsistencyView) => void;
@@ -62,8 +63,9 @@ export const HistoryAnalyticsPanel = memo(function HistoryAnalyticsPanel({
     let today: ReturnType<typeof todayValues> = null;
     if (grindSpotId !== null && prices !== null && prices.length > 0) {
         const marketItemIds = new Map<string, number>();
-        for (const drop of getGrindSpotDrops(grindSpotId)) {
-            if (drop.marketItemId !== undefined) marketItemIds.set(drop.name, drop.marketItemId);
+        for (const { name } of analytics.items) {
+            const itemId = findRecordedDrop(grindSpotId, name)?.marketItemId;
+            if (itemId !== undefined) marketItemIds.set(name, itemId);
         }
         const latest = new Map(
             [...priceHistory(prices)].map(([itemId, history]) => [itemId, history.latest.basePrice]),

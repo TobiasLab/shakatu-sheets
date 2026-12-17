@@ -1,6 +1,7 @@
 import { existsSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import {
+    findRecordedDrop,
     getDropIcon,
     getGrindSpotDrops,
     getMarketItemIds,
@@ -28,23 +29,76 @@ describe("bundled grind spots", () => {
             expect(new Set(drops.map((drop) => drop.name)).size).toBe(drops.length);
             for (const drop of drops) {
                 expect(existsSync(`public${drop.icon}`), drop.icon).toBe(true);
-                if (drop.marketItemId !== undefined) expect(drop.garmothKey).toBe(`${drop.marketItemId}_0`);
+                // A Condensed Twilight Echo cannot be sold, so it is priced by an accessory it opens into.
+                if (drop.marketItemId !== undefined && !drop.name.startsWith("Condensed Twilight Echo"))
+                    expect(drop.garmothKey).toBe(`${drop.marketItemId}_0`);
             }
         }
     });
 
-    it("drops loot the highest-tier patches removed from Aphrodon and Hermesia but keeps its icon for older sessions", () => {
-        for (const spotId of ["aphrodon-temple", "hermesia-inner-castle"]) {
+    it("drops loot the highest-tier patches removed from Inner Edania but keeps its icon for older sessions", () => {
+        const eventHorizon = getGrindSpotDrops("garmoth-218").map((drop) => drop.name);
+        for (const spotId of [
+            "aphrodon-temple",
+            "hermesia-inner-castle",
+            "magaia-temple",
+            "garmoth-216",
+            "garmoth-217",
+        ]) {
             const names = getGrindSpotDrops(spotId).map((drop) => drop.name);
-            expect(names).toContain("Sealed Black Magic Crystal");
             for (const name of ["Corrupt Oil of Immortality", "Refined Origin of Hunger"]) {
                 expect(names).not.toContain(name);
-                expect(getDropIcon(spotId, name)).toBe(getDropIcon("magaia-temple", name));
+                expect(eventHorizon).toContain(name);
+                expect(findRecordedDrop(spotId, name)).toEqual(findRecordedDrop("garmoth-218", name));
             }
-            expect(names.some((name) => name.includes("Primordial"))).toBe(false);
+            expect(names.some((name) => /(Crimson|Violet|Sunset) Primordial/.test(name))).toBe(false);
         }
-        expect(getDropIcon("magaia-temple", "Corrupt Oil of Immortality")).toBe("/items/garmoth/1178.webp");
+        for (const spotId of ["aphrodon-temple", "hermesia-inner-castle", "magaia-temple"]) {
+            expect(getGrindSpotDrops(spotId).map((drop) => drop.name)).toContain("Sealed Black Magic Crystal");
+        }
+        expect(getDropIcon("garmoth-218", "Corrupt Oil of Immortality")).toBe("/items/garmoth/1178.webp");
         expect(getDropIcon("aphrodon-temple", "Not a drop")).toBeUndefined();
+    });
+
+    it("replaces Twilight of the End with a Condensed Twilight Echo from Hermesia up", () => {
+        for (const [spotId, tier, itemId] of [
+            ["hermesia-inner-castle", "I", 890106],
+            ["magaia-temple", "II", 890107],
+            ["garmoth-216", "III", 890108],
+            ["garmoth-217", "III", 890108],
+            ["garmoth-218", "III", 890108],
+        ]) {
+            const drops = getGrindSpotDrops(spotId);
+            expect(drops.filter((drop) => drop.name.includes("Twilight"))).toEqual([
+                {
+                    name: `Condensed Twilight Echo ${tier}`,
+                    icon: `/items/garmoth/${itemId}.webp`,
+                    garmothKey: `${itemId}_0`,
+                    valuation: "market",
+                    unitPrice: null,
+                    marketItemId: 821422,
+                    garmothUnlisted: true,
+                },
+            ]);
+            expect(existsSync(`public/items/garmoth/${itemId}.webp`)).toBe(true);
+            expect(getMarketItemIds(spotId)).toContain(821422);
+            for (const [piece, iconId] of [
+                ["Earring", 821422],
+                ["Ring", 821423],
+                ["Belt", 821424],
+                ["Necklace", 821421],
+            ]) {
+                expect(findRecordedDrop(spotId, `Twilight of the End - ${piece}`)).toMatchObject({
+                    icon: `/items/garmoth/${iconId}.webp`,
+                    // Only the Earring's price is still fetched, and the other pieces share it.
+                    marketItemId: 821422,
+                });
+            }
+        }
+        // A Ring from opening an Echo at Aphrodon must not be counted as the Earring that drops there.
+        const aphrodon = getGrindSpotDrops("aphrodon-temple").map((drop) => drop.name);
+        expect(parseLootItem("Twilight of the End - Earring x 1", aphrodon)).toBe("Twilight of the End - Earring");
+        expect(parseLootItem("Twilight of the End - Ring x 1", aphrodon)).toBeNull();
     });
 
     it("makes supplemental drops recognizable and priced at every spot without duplicate entries", () => {

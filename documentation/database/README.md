@@ -128,7 +128,8 @@ Rows cascade with their session. As with migration 5, sessions created before th
   only that part.
 - History analytics read price history separately, only with one built-in spot and one region selected (an unknown
   spot ID would fall back to another spot's items), and a failed price read leaves the rest of the analytics: every market import
-  (`session_id` NULL, enhancement level 0) of the spot's market items in that region, in import order per item, so the last is the price the live session
+  (`session_id` NULL, enhancement level 0) of the market items of the spot and of its recorded loot, which can include
+  items a patch has since removed from the spot, in that region, in import order per item, so the last is the price the live session
   uses now even if the clock moved back between imports. Rust
   rejects more than 500 item IDs or IDs outside the positive JavaScript-safe range. Import tables stay small, so no
   index was added. The latest import of an item is its "today's" price; stored session prices never change.

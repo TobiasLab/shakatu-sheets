@@ -1,6 +1,6 @@
 import type { GarmothUploadInput } from "./api/tauri";
 import importedBuffs from "./data/garmothBuffs.json";
-import { grindSpots } from "./data/grindSpots";
+import { getUploadDrops, grindSpots } from "./data/grindSpots";
 import { calculateTotals, type SessionState } from "./domain/session";
 
 export type GarmothBuff = {
@@ -28,7 +28,7 @@ export function buildGarmothUpload(session: SessionState): GarmothUploadPreview 
     }
 
     // Only spot-listed items are supported for upload, even when more items can be tracked locally.
-    const templates = [spot.trash, ...spot.drops];
+    const templates = getUploadDrops(spot);
     const drops = Object.fromEntries(templates.map((drop) => [drop.garmothKey, 0]));
     const omittedEntries: string[] = [];
     for (const entry of session.entries) {
