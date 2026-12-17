@@ -101,6 +101,46 @@ describe("bundled grind spots", () => {
         expect(parseLootItem("Twilight of the End - Ring x 1", aphrodon)).toBeNull();
     });
 
+    it("carries the December 17 loot of the spots below Inner Edania", () => {
+        const added = {
+            "zephyros-castle": ["Crystallized Despair", "Essence of Dawn"],
+            "garmoth-165": ["Essence of Dawn"],
+            "garmoth-97": ["Void Tainted Whispers"],
+            "garmoth-169": [
+                "Kabua's Fragment",
+                "Kabua's Artifact",
+                "Dehkia's Fragment",
+                "Dehkia's Artifact - All Damage Reduction",
+                "Dehkia's Artifact - All Evasion",
+                "Ah'krad",
+            ],
+            "garmoth-110": [
+                "Essence of Dawn",
+                "Crystal of Stalwart Fortitude",
+                "Crystal of Dogged Patience",
+                "Crystal of Unyielding Spirit",
+            ],
+        };
+        // Aetherion, Nymphamare, Orbita and Tenebraum Castle, and the three Dark Energy Floodlands.
+        for (const garmothId of [183, 184, 185, 193, 208, 209, 210]) {
+            added[`garmoth-${garmothId}`] = ["Crystallized Despair", "Essence of Dawn"];
+        }
+        for (const [spotId, names] of Object.entries(added)) {
+            expect(getGrindSpotDrops(spotId).map((drop) => drop.name)).toEqual(expect.arrayContaining(names));
+        }
+        for (const [spotId, name, unitPrice, garmothKey, replaced] of [
+            ["garmoth-97", "Bronze Fragment of Deep Delusion", 60_524, "980251_0", "Bronze Fragment of Delusion"],
+            ["garmoth-110", "Shining Starlit Jade Powder", 131_278, "980250_0", "Starlit Jade Powder"],
+        ]) {
+            const spot = grindSpots.find((candidate) => candidate.id === spotId);
+            expect(spot.trash).toMatchObject({ name, unitPrice, garmothKey, garmothUnlisted: true });
+            const names = getGrindSpotDrops(spotId).map((drop) => drop.name);
+            expect(names).not.toContain(replaced);
+            expect(getDropIcon(spotId, replaced)).toBe(spot.trash.icon);
+            expect(parseLootItem(`${name} x 6`, names)).toBe(name);
+        }
+    });
+
     it("makes supplemental drops recognizable and priced at every spot without duplicate entries", () => {
         for (const spot of grindSpots) {
             const drops = getGrindSpotDrops(spot.id);
