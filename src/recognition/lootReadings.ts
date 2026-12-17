@@ -1,4 +1,4 @@
-import { grindSpots, supplementalDrops } from "../data/grindSpots";
+import { grindSpots, retiredDrops, supplementalDrops } from "../data/grindSpots";
 
 /** An item name as recognition compares it: lowercase ASCII letters and digits only. */
 export function normalizeItem(value: string) {
@@ -67,13 +67,13 @@ export function parseLootItem(text: string, dictionary: readonly string[], ignor
 
 let knownItems: string[] | undefined;
 
-/** Every loot name any grind spot can drop, normalized once. */
+/** Every loot name any grind spot drops or once dropped, normalized once. */
 function knownLootItems() {
     knownItems ??= [
         ...new Set(
             [
                 ...grindSpots.flatMap((spot) => [spot.trash, ...spot.drops].map((drop) => drop.name)),
-                ...supplementalDrops.map((drop) => drop.name),
+                ...[...supplementalDrops, ...retiredDrops].map((drop) => drop.name),
             ].map(normalizeItem),
         ),
     ];

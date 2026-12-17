@@ -16,7 +16,7 @@ import {
 import { EmptyState, Feedback } from "../../components/Feedback/Feedback";
 import { Icon } from "../../components/Icon/Icon";
 import { SelectionButton } from "../../components/SelectionButton/SelectionButton";
-import { getMarketItemIds, grindSpotName, grindSpots } from "../../data/grindSpots";
+import { findRecordedDrop, getMarketItemIds, grindSpotName, grindSpots } from "../../data/grindSpots";
 import type { ConsistencyView, HistoryAnalytics } from "../../domain/analytics";
 import { historyDateBoundary, netPerHour, rankSpots, summarizeHistory } from "../../domain/history";
 import { calculateTotals, type SessionState } from "../../domain/session";
@@ -181,12 +181,23 @@ export function HistoryView({
             // Prices are per region and per known spot (an unknown spot ID would fall back to another spot's items).
             // They are extra: a failed price read leaves the rest of the analytics.
             const knownSpot = grindSpots.some((spot) => spot.id === grindSpotId);
+            const analyticsLoad = loadHistoryAnalytics({ ...filters, rareMinUnitValue: SPIKE_MIN_UNIT_VALUE });
             // The panel's code loads with its first data, so startup does not parse it. A lazy component would add React's
             // 300 ms Suspense throttle to the first open.
             const [result, prices, { HistoryAnalyticsPanel: Panel }] = await Promise.all([
-                loadHistoryAnalytics({ ...filters, rareMinUnitValue: SPIKE_MIN_UNIT_VALUE }),
+                analyticsLoad,
                 grindSpotId !== null && region !== null && knownSpot
-                    ? loadPriceHistory(region, getMarketItemIds(grindSpotId)).catch(() => null)
+                    ? analyticsLoad
+                          .then(({ items }) => {
+                              // Recorded loot can include items a patch has since removed from the spot.
+                              const recorded = items.flatMap(
+                                  ({ name }) => findRecordedDrop(grindSpotId, name)?.marketItemId ?? [],
+                              );
+                              return loadPriceHistory(region, [
+                                  ...new Set([...getMarketItemIds(grindSpotId), ...recorded]),
+                              ]);
+                          })
+                          .catch(() => null)
                     : null,
                 import("./HistoryAnalytics"),
             ]);

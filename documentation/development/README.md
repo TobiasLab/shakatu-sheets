@@ -195,6 +195,18 @@ Other drops use Garmoth's supplied fixed valuation, which may represent conversi
 Repeated drop keys are deduplicated; identically named treasure pieces are distinguished with their API keys.
 Four event entries without artwork use the existing artifact icon. Catalog and icons work offline without an API key.
 
+Aresion Temple, Scales of Judgment, and Event Horizon carry the December 17, 2026 patch by hand, because Garmoth did not
+list it yet: Condensed Twilight Echo III replaces the Twilight of the End accessories, and Aresion and Scales lose the
+highest-tier loot. A refresh overwrites these edits, so restore them until Garmoth's metadata includes the patch. The
+Echo is bound and has no market price of its own; its `marketItemId` is Twilight of the End - Earring, one of the
+accessories it opens into. Opening one shows that accessory as loot, which those spots no longer track; at Aphrodon
+Temple, which still drops the Earring, an Earring from an Echo opened during capture is counted again. Garmoth's
+metadata has no Echo keys yet, so Echoes are marked `garmothUnlisted`, which keeps them out of the upload mapping;
+remove the mark from `twilightEcho` once Garmoth lists them (a refresh clears it on imported spots). Loot that no spot
+drops any more goes in `retiredDrops` in `src/data/grindSpots.ts`, which keeps its icon and today's price in older
+sessions and keeps recognition from reading it as a similar current drop. Its own price is no longer fetched, so its
+`marketItemId` must name an item some spot still drops.
+
 Garmoth's grind buffs for uploads are refreshed separately, so a problem in the spot data does not block them:
 
 ```sh

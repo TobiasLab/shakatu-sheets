@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import mappings from "./data/garmothMappings.json";
-import { getGrindSpotDrops, grindSpots, supplementalDrops } from "./data/grindSpots";
+import { getGrindSpotDrops, getUploadDrops, grindSpots, supplementalDrops } from "./data/grindSpots";
 import type { SessionState } from "./domain/session";
 import {
     buildGarmothUpload,
@@ -68,9 +68,7 @@ describe("buildGarmothUpload", () => {
                     spot.id,
                     {
                         garmothId: spot.garmothId,
-                        drops: Object.fromEntries(
-                            [spot.trash, ...spot.drops].map((drop) => [drop.name, drop.garmothKey]),
-                        ),
+                        drops: Object.fromEntries(getUploadDrops(spot).map((drop) => [drop.name, drop.garmothKey])),
                     },
                 ]),
             ),
@@ -119,6 +117,31 @@ describe("buildGarmothUpload", () => {
         session.entries.push({ ...session.entries[0], id: "custom", name: "Custom loot" });
 
         expect(buildGarmothUpload(session).omittedEntries).toEqual(["Custom loot"]);
+    });
+
+    it("never sends the key of a Condensed Twilight Echo, which Garmoth does not list, but keeps its income", () => {
+        for (const spotId of ["hermesia-inner-castle", "magaia-temple", "garmoth-216", "garmoth-217", "garmoth-218"]) {
+            const session = finishedSession();
+            session.grindSpotId = spotId;
+            session.entries = [];
+            const echo = getGrindSpotDrops(spotId).find((drop) => drop.name.startsWith("Condensed Twilight Echo"));
+            if (!echo) throw new Error(`Missing Echo at ${spotId}`);
+            expect(buildGarmothUpload(session).input.drops).not.toHaveProperty(echo.garmothKey);
+            session.entries = [
+                {
+                    ...finishedSession().entries[0],
+                    name: echo.name,
+                    quantity: 2,
+                    unitPrice: 515_000_000,
+                    valuation: "market",
+                    saleMultiplier: 0.845,
+                },
+            ];
+            const preview = buildGarmothUpload(session);
+            expect(preview.input.drops).not.toHaveProperty(echo.garmothKey);
+            expect(preview.omittedEntries).toEqual([echo.name]);
+            expect(preview.input.total).toBe(870_350_000);
+        }
     });
 
     it("omits supplemental items outside the spot table while preserving their income", () => {

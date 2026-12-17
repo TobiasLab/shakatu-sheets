@@ -3386,36 +3386,13 @@
                 "marketItemId": 11898
             },
             {
-                "name": "Twilight of the End - Necklace",
-                "icon": "/items/garmoth/821421.webp",
-                "garmothKey": "821421_0",
+                "name": "Condensed Twilight Echo III",
+                "icon": "/items/garmoth/890108.webp",
+                "garmothKey": "890108_0",
                 "valuation": "market",
                 "unitPrice": null,
-                "marketItemId": 821421
-            },
-            {
-                "name": "Twilight of the End - Belt",
-                "icon": "/items/garmoth/821424.webp",
-                "garmothKey": "821424_0",
-                "valuation": "market",
-                "unitPrice": null,
-                "marketItemId": 821424
-            },
-            {
-                "name": "Twilight of the End - Ring",
-                "icon": "/items/garmoth/821423.webp",
-                "garmothKey": "821423_0",
-                "valuation": "market",
-                "unitPrice": null,
-                "marketItemId": 821423
-            },
-            {
-                "name": "Twilight of the End - Earring",
-                "icon": "/items/garmoth/821422.webp",
-                "garmothKey": "821422_0",
-                "valuation": "market",
-                "unitPrice": null,
-                "marketItemId": 821422
+                "marketItemId": 821422,
+                "garmothUnlisted": true
             },
             {
                 "name": "Silent Crystal of Origin",
@@ -3440,46 +3417,6 @@
                 "valuation": "market",
                 "unitPrice": null,
                 "marketItemId": 821471
-            },
-            {
-                "name": "Corrupt Oil of Immortality",
-                "icon": "/items/garmoth/1178.webp",
-                "garmothKey": "1178_0",
-                "valuation": "market",
-                "unitPrice": null,
-                "marketItemId": 1178
-            },
-            {
-                "name": "Refined Origin of Hunger",
-                "icon": "/items/garmoth/767337.webp",
-                "garmothKey": "767337_0",
-                "valuation": "market",
-                "unitPrice": null,
-                "marketItemId": 767337
-            },
-            {
-                "name": "Refined Essence of Devouring",
-                "icon": "/items/garmoth/767338.webp",
-                "garmothKey": "767338_0",
-                "valuation": "market",
-                "unitPrice": null,
-                "marketItemId": 767338
-            },
-            {
-                "name": "Sunset Primordial Luster - Edana",
-                "icon": "/items/garmoth/821459.webp",
-                "garmothKey": "821459_0",
-                "valuation": "market",
-                "unitPrice": null,
-                "marketItemId": 821459
-            },
-            {
-                "name": "Sunset Primordial Pigment - Edana",
-                "icon": "/items/garmoth/767353.webp",
-                "garmothKey": "767353_0",
-                "valuation": "market",
-                "unitPrice": null,
-                "marketItemId": 767353
             },
             {
                 "name": "White Primordial Pigment - Sovereign",
@@ -3512,54 +3449,6 @@
                 "valuation": "market",
                 "unitPrice": null,
                 "marketItemId": 767344
-            },
-            {
-                "name": "Crimson Primordial Pigment - Sovereign",
-                "icon": "/items/garmoth/767293.webp",
-                "garmothKey": "767293_0",
-                "valuation": "market",
-                "unitPrice": null,
-                "marketItemId": 767293
-            },
-            {
-                "name": "Crimson Primordial Luster - Sovereign",
-                "icon": "/items/garmoth/821341.webp",
-                "garmothKey": "821341_0",
-                "valuation": "market",
-                "unitPrice": null,
-                "marketItemId": 821341
-            },
-            {
-                "name": "Violet Primordial Luster - Sovereign",
-                "icon": "/items/garmoth/821342.webp",
-                "garmothKey": "821342_0",
-                "valuation": "market",
-                "unitPrice": null,
-                "marketItemId": 821342
-            },
-            {
-                "name": "Violet Primordial Luster - Edana",
-                "icon": "/items/garmoth/821343.webp",
-                "garmothKey": "821343_0",
-                "valuation": "market",
-                "unitPrice": null,
-                "marketItemId": 821343
-            },
-            {
-                "name": "Violet Primordial Pigment - Sovereign",
-                "icon": "/items/garmoth/767294.webp",
-                "garmothKey": "767294_0",
-                "valuation": "market",
-                "unitPrice": null,
-                "marketItemId": 767294
-            },
-            {
-                "name": "Violet Primordial Pigment - Edana",
-                "icon": "/items/garmoth/767296.webp",
-                "garmothKey": "767296_0",
-                "valuation": "market",
-                "unitPrice": null,
-                "marketItemId": 767296
             },
             {
                 "name": "Embers of Ynix - Gloves",
@@ -6675,36 +6564,13 @@
                 "marketItemId": 11898
             },
             {
-                "name": "Twilight of the End - Necklace",
-                "icon": "/items/garmoth/821421.webp",
-                "garmothKey": "821421_0",
+                "name": "Condensed Twilight Echo III",
+                "icon": "/items/garmoth/890108.webp",
+                "garmothKey": "890108_0",
                 "valuation": "market",
                 "unitPrice": null,
-                "marketItemId": 821421
-            },
-            {
-                "name": "Twilight of the End - Belt",
-                "icon": "/items/garmoth/821424.webp",
-                "garmothKey": "821424_0",
-                "valuation": "market",
-                "unitPrice": null,
-                "marketItemId": 821424
-            },
-            {
-                "name": "Twilight of the End - Ring",
-                "icon": "/items/garmoth/821423.webp",
-                "garmothKey": "821423_0",
-                "valuation": "market",
-                "unitPrice": null,
-                "marketItemId": 821423
-            },
-            {
-                "name": "Twilight of the End - Earring",
-                "icon": "/items/garmoth/821422.webp",
-                "garmothKey": "821422_0",
-                "valuation": "market",
-                "unitPrice": null,
-                "marketItemId": 821422
+                "marketItemId": 821422,
+                "garmothUnlisted": true
             },
             {
                 "name": "Broken Vestige of Voidreach",
@@ -11583,14 +11449,6 @@
                 "marketItemId": 721003
             },
             {
-                "name": "Corrupt Oil of Immortality",
-                "icon": "/items/garmoth/1178.webp",
-                "garmothKey": "1178_0",
-                "valuation": "market",
-                "unitPrice": null,
-                "marketItemId": 1178
-            },
-            {
                 "name": "Nev's Fragment",
                 "icon": "/items/garmoth/821460.webp",
                 "garmothKey": "821460_0",
@@ -11645,36 +11503,13 @@
                 "marketItemId": 11898
             },
             {
-                "name": "Twilight of the End - Necklace",
-                "icon": "/items/garmoth/821421.webp",
-                "garmothKey": "821421_0",
+                "name": "Condensed Twilight Echo III",
+                "icon": "/items/garmoth/890108.webp",
+                "garmothKey": "890108_0",
                 "valuation": "market",
                 "unitPrice": null,
-                "marketItemId": 821421
-            },
-            {
-                "name": "Twilight of the End - Belt",
-                "icon": "/items/garmoth/821424.webp",
-                "garmothKey": "821424_0",
-                "valuation": "market",
-                "unitPrice": null,
-                "marketItemId": 821424
-            },
-            {
-                "name": "Twilight of the End - Ring",
-                "icon": "/items/garmoth/821423.webp",
-                "garmothKey": "821423_0",
-                "valuation": "market",
-                "unitPrice": null,
-                "marketItemId": 821423
-            },
-            {
-                "name": "Twilight of the End - Earring",
-                "icon": "/items/garmoth/821422.webp",
-                "garmothKey": "821422_0",
-                "valuation": "market",
-                "unitPrice": null,
-                "marketItemId": 821422
+                "marketItemId": 821422,
+                "garmothUnlisted": true
             },
             {
                 "name": "Broken Vestige of Everlight",
@@ -11724,22 +11559,6 @@
                 "marketItemId": 821471
             },
             {
-                "name": "Refined Origin of Hunger",
-                "icon": "/items/garmoth/767337.webp",
-                "garmothKey": "767337_0",
-                "valuation": "market",
-                "unitPrice": null,
-                "marketItemId": 767337
-            },
-            {
-                "name": "Refined Essence of Devouring",
-                "icon": "/items/garmoth/767338.webp",
-                "garmothKey": "767338_0",
-                "valuation": "market",
-                "unitPrice": null,
-                "marketItemId": 767338
-            },
-            {
                 "name": "White Primordial Luster - Sovereign",
                 "icon": "/items/garmoth/821419.webp",
                 "garmothKey": "821419_0",
@@ -11754,70 +11573,6 @@
                 "valuation": "market",
                 "unitPrice": null,
                 "marketItemId": 821420
-            },
-            {
-                "name": "Sunset Primordial Luster - Edana",
-                "icon": "/items/garmoth/821459.webp",
-                "garmothKey": "821459_0",
-                "valuation": "market",
-                "unitPrice": null,
-                "marketItemId": 821459
-            },
-            {
-                "name": "Sunset Primordial Pigment - Edana",
-                "icon": "/items/garmoth/767353.webp",
-                "garmothKey": "767353_0",
-                "valuation": "market",
-                "unitPrice": null,
-                "marketItemId": 767353
-            },
-            {
-                "name": "Violet Primordial Luster - Sovereign",
-                "icon": "/items/garmoth/821342.webp",
-                "garmothKey": "821342_0",
-                "valuation": "market",
-                "unitPrice": null,
-                "marketItemId": 821342
-            },
-            {
-                "name": "Violet Primordial Luster - Edana",
-                "icon": "/items/garmoth/821343.webp",
-                "garmothKey": "821343_0",
-                "valuation": "market",
-                "unitPrice": null,
-                "marketItemId": 821343
-            },
-            {
-                "name": "Violet Primordial Pigment - Sovereign",
-                "icon": "/items/garmoth/767294.webp",
-                "garmothKey": "767294_0",
-                "valuation": "market",
-                "unitPrice": null,
-                "marketItemId": 767294
-            },
-            {
-                "name": "Violet Primordial Pigment - Edana",
-                "icon": "/items/garmoth/767296.webp",
-                "garmothKey": "767296_0",
-                "valuation": "market",
-                "unitPrice": null,
-                "marketItemId": 767296
-            },
-            {
-                "name": "Crimson Primordial Luster - Sovereign",
-                "icon": "/items/garmoth/821341.webp",
-                "garmothKey": "821341_0",
-                "valuation": "market",
-                "unitPrice": null,
-                "marketItemId": 821341
-            },
-            {
-                "name": "Crimson Primordial Pigment - Sovereign",
-                "icon": "/items/garmoth/767293.webp",
-                "garmothKey": "767293_0",
-                "valuation": "market",
-                "unitPrice": null,
-                "marketItemId": 767293
             },
             {
                 "name": "Embers of Ynix - Gloves",
