@@ -1709,119 +1709,142 @@ it("does not read the remaining frames when stopped during the agreement read", 
 });
 
 describe("brightness ledger", () => {
-    /** A row with text dense enough for the ledger to read it as fully shown, unlike `packedFrame`'s. */
-    function denseFrame(rowCount: number) {
-        const frame = packedFrame(rowCount);
-        for (let rowIndex = 0; rowIndex < rowCount; rowIndex += 1) {
+    /**
+     * Rows of the given text gray levels, bottom row first; 0 is no row. Dense enough for the ledger to read. A
+     * narrower row has other text to the tracker and the same brightness to the ledger.
+     */
+    function shaded(levels: number[], right = 94) {
+        const frame = packedFrame(0);
+        levels.forEach((level, rowIndex) => {
             const centerY = streamingProfile.bottomCenter - rowIndex * streamingProfile.spacing;
-            for (let x = 28; x < 94; x += 2) {
+            for (let x = 28; x < right && level > 0; x += 2) {
                 const offset = (centerY * streamingProfile.width + x) * 4;
-                frame.pixels.fill(255, offset, offset + 4);
+                frame.pixels.fill(level, offset, offset + 3);
             }
-        }
+        });
         return frame;
     }
 
-    async function run(
-        options: Partial<ConstructorParameters<typeof LiveLootCoordinator>[0]>,
-        frameWithRows = packedFrame,
-    ) {
+    const repeat = <T>(count: number, item: () => T) => Array.from({ length: count }, item);
+
+    /**
+     * One drop shown for `frames` frames and then counted again: its text changes, which is a new row to the tracker,
+     * while brightness shows the same fully shown row. 32 frames of rows teach the ledger the text luminance.
+     */
+    const countedAgain = (frames: number) => [
+        packedFrame(0),
+        ...repeat(frames, () => shaded([228])),
+        ...repeat(3, () => shaded([228], 60)),
+        shaded([171], 60),
+        ...repeat(20, () => packedFrame(0)),
+    ];
+
+    async function run(frames: LootRoiFrame[], options: Partial<ConstructorParameters<typeof LiveLootCoordinator>[0]>) {
         const events: LootLedgerEvent[] = [];
-        const results: LiveLootRecognitionResult[] = [];
+        const firstFrames: number[] = [];
         const coordinator = new LiveLootCoordinator({
             sampleFps: 16,
             profile: streamingProfile,
             dictionary: ["Black Stone"],
-            readText: async (frames) => frames.map(() => ["Black Stone x 2"]),
-            onResult: (result) => results.push(result),
+            readText: async (read) => read.map(() => ["Black Stone x 2"]),
+            onResult: (result) => firstFrames.push(result.firstFrame),
             onLedgerEvent: (event) => events.push(event),
             ...options,
         });
-        for (const rowCount of [0, ...Array.from({ length: 20 }, () => 1)]) {
-            coordinator.pushFrame(frameWithRows(rowCount));
-        }
+        for (const frame of frames) coordinator.pushFrame(frame);
         await coordinator.finish();
-        return { events, results };
+        return { events, firstFrames };
     }
 
     it("stays silent about a drop both the tracker and the ledger counted", async () => {
-        const { events, results } = await run({}, denseFrame);
-        expect(events).toEqual([]);
-        expect(results).toEqual([expect.objectContaining({ status: "recognized", quantity: 2 })]);
+        const frames = [
+            ...countedAgain(40).slice(0, 41),
+            ...repeat(20, () => packedFrame(0)),
+            ...repeat(20, () => shaded([228])),
+        ];
+        expect(await run(frames, {})).toEqual({ events: [], firstFrames: [1, 61] });
     });
 
     it("reports a lasting difference without changing recognition results", async () => {
-        // The sparse test row is too thin for the ledger to see, so the tracker's drop has no arrival to match.
-        const audited = await run({});
-        expect(audited.events).toEqual([{ kind: "phantom", frame: 1, count: 1 }]);
-        expect(audited.results).toEqual([expect.objectContaining({ status: "recognized", quantity: 2 })]);
-        expect((await run({ onLedgerEvent: undefined })).results).toEqual(audited.results);
+        const audited = await run(countedAgain(40), {});
+        expect(audited).toEqual({ events: [{ kind: "phantom", frame: 41, count: 1 }], firstFrames: [1, 41] });
+        expect((await run(countedAgain(40), { onLedgerEvent: undefined })).firstFrames).toEqual([1, 41]);
     });
 
-    it("drops a row counted without any arrival in row brightness", async () => {
-        // The sparse test row is too thin to read as a fully shown row, so brightness proves that nothing arrived.
-        expect(await run({ correctArrivals: true })).toEqual({ events: [], results: [] });
+    it("drops a row counted without an arrival in row brightness", async () => {
+        expect(await run(countedAgain(40), { correctArrivals: true })).toEqual({ events: [], firstFrames: [1] });
+    });
+
+    it("leaves the tracker's count alone until it has learned the text luminance", async () => {
+        expect(await run(countedAgain(20), { correctArrivals: true })).toEqual({ events: [], firstFrames: [1, 21] });
+    });
+
+    it("leaves the tracker's count alone for a row it cannot read", async () => {
+        // `packedFrame`'s row is too thin for the ledger to read. The row detector finds it, so the empty list the
+        // ledger sees does not prove that nothing arrived.
+        const frames = [
+            ...countedAgain(40).slice(0, 41),
+            ...repeat(20, () => packedFrame(0)),
+            ...repeat(20, () => packedFrame(1)),
+        ];
+        expect(await run(frames, { correctArrivals: true })).toEqual({ events: [], firstFrames: [1, 61] });
+    });
+
+    it("leaves the tracker's count alone when rows are dimmer than the text luminance it learned", async () => {
+        // Something brighter than the text taught the ledger too high a value. Real rows then never read as fully
+        // shown, which must not count as proof that none of them arrived.
+        const frames = [
+            packedFrame(0),
+            ...repeat(40, () => shaded([255])),
+            ...repeat(20, () => packedFrame(0)),
+            ...repeat(12, () => shaded([228])),
+            ...repeat(12, () => shaded([228, 228])),
+            ...repeat(20, () => packedFrame(0)),
+        ];
+        expect(await run(frames, { correctArrivals: true })).toEqual({ events: [], firstFrames: [1, 61, 73] });
     });
 
     it("audits only the default analyzer at 16 FPS", async () => {
-        expect((await run({ sampleFps: 8 })).events).toEqual([]);
+        expect((await run(countedAgain(40), { sampleFps: 8 })).events).toEqual([]);
         const analyzeFrame = (frame: LootRoiFrame) => analyzeLootRoiFrame(frame, streamingProfile);
-        expect((await run({ analyzeFrame })).events).toEqual([]);
+        expect((await run(countedAgain(40), { analyzeFrame })).events).toEqual([]);
     });
 
-    it("counts a drop the tracker missed when row brightness proves it arrived", async () => {
-        /** Text gray levels, bottom row first; 0 is no row. */
-        function shaded(levels: number[]) {
-            const frame = packedFrame(0);
-            levels.forEach((level, rowIndex) => {
-                const centerY = streamingProfile.bottomCenter - rowIndex * streamingProfile.spacing;
-                for (let x = 28; x < 94 && level > 0; x += 2) {
-                    const offset = (centerY * streamingProfile.width + x) * 4;
-                    frame.pixels.fill(level, offset, offset + 3);
-                }
+    it.each([228, 200])(
+        "counts a drop the tracker missed when row brightness proves it arrived (text %i)",
+        async (text) => {
+            // An identical row arrives in frame 46 just as the one above it starts to fade, which text cannot show. The
+            // ledger reads the rows against the text luminance it learned from this capture.
+            const levels = [
+                ...repeat(4, () => [1, 0]),
+                ...repeat(40, () => [1, 1]),
+                [1, 0.746],
+                [1, 0.601],
+                [1, 0.746],
+                [1, 0.601],
+                [1, 0.5],
+                ...repeat(20, () => [1, 0.263]),
+            ];
+            const frames = () => levels.map((row) => shaded(row.map((opacity) => Math.round(opacity * text))));
+            expect(await run(frames(), {})).toEqual({
+                events: [{ kind: "missed", frame: 46, count: 1 }],
+                firstFrames: [4],
             });
-            return frame;
-        }
-        // An identical row arrives in frame 22 just as the one above it starts to fade, which text cannot show.
-        const sequence = [
-            ...Array.from({ length: 4 }, () => [255, 0]),
-            ...Array.from({ length: 16 }, () => [255, 255]),
-            [255, 170],
-            [255, 137],
-            [255, 170],
-            [255, 137],
-            [255, 114],
-            ...Array.from({ length: 20 }, () => [255, 60]),
-        ];
-        const replay = async (correctArrivals: boolean, audit = true) => {
-            const events: LootLedgerEvent[] = [];
-            const firstFrames: number[] = [];
-            const coordinator = new LiveLootCoordinator({
-                sampleFps: 16,
-                profile: streamingProfile,
-                dictionary: ["Black Stone"],
-                readText: async (frames) => frames.map(() => ["Black Stone x 2"]),
-                onResult: (result) => firstFrames.push(result.firstFrame),
-                onLedgerEvent: audit ? (event) => events.push(event) : undefined,
-                correctArrivals,
-            });
-            for (const levels of sequence) coordinator.pushFrame(shaded(levels));
-            await coordinator.finish();
-            return { events, firstFrames };
-        };
-        expect(await replay(false)).toEqual({ events: [{ kind: "missed", frame: 22, count: 1 }], firstFrames: [4] });
-        expect(await replay(true)).toEqual({ events: [], firstFrames: [4, 22] });
-        // Builds that cannot record ROI samples recover drops without the audit.
-        expect((await replay(true, false)).firstFrames).toEqual([4, 22]);
-    });
+            expect(await run(frames(), { correctArrivals: true })).toEqual({ events: [], firstFrames: [4, 46] });
+            // Builds that cannot record ROI samples recover drops without the audit.
+            expect((await run(frames(), { correctArrivals: true, onLedgerEvent: undefined })).firstFrames).toEqual([
+                4, 46,
+            ]);
+        },
+    );
 
     it("ignores an audit callback that throws", async () => {
-        const failing = await run({
+        const failing = await run(countedAgain(40), {
             onLedgerEvent: () => {
                 throw new Error("audit failed");
             },
         });
-        expect(failing.results).toEqual([expect.objectContaining({ status: "recognized", quantity: 2 })]);
+        expect(failing.firstFrames).toEqual([1, 41]);
     });
 });
 
