@@ -58,7 +58,6 @@ import {
     supportsAutomaticLootLocalization,
 } from "../../recognition/liveLootProfiles";
 import { type LiveLootReviewEntry, namesIgnoredItem } from "../../recognition/liveLootReview";
-import { ledgerCorrectsArrivals } from "../../recognition/lootBrightnessLedger";
 import { LIVE_LOOT_SAMPLE_FPS } from "../../recognition/lootCaptureTiming";
 import type { LootFont } from "../../recognition/lootFont";
 import { normalizeItem } from "../../recognition/lootReadings";
@@ -1450,7 +1449,7 @@ export function useLiveLootCapture({
                     dictionary: itemDictionaryRef.current,
                     ignoredItems: ignoredItemsRef.current,
                     readText: normalDiagnostics.wrap(readText),
-                    correctArrivals: ledgerCorrectsArrivals(captureFont),
+                    correctArrivals: true,
                     ocrAgreementFrames: NORMAL_LOOT_OCR_AGREEMENT_FRAMES,
                     // Builds that can record ROI samples also audit the tracker; only a running collection logs it.
                     onLedgerEvent: samples.debugSampleCollectionAvailable

@@ -11,7 +11,6 @@ import {
 } from "../src/recognition/liveLoot.ts";
 import { preprocessLootOcrFrame, readLootOcrFrame } from "../src/recognition/liveLootOcr.ts";
 import { findLiveLootProfile, findRareLootGeometry } from "../src/recognition/liveLootProfiles.ts";
-import { ledgerCorrectsArrivals } from "../src/recognition/lootBrightnessLedger.ts";
 import { isLootFont } from "../src/recognition/lootFont.ts";
 import { normalizeItem } from "../src/recognition/lootReadings.ts";
 import {
@@ -197,7 +196,7 @@ try {
             const coordinator = new LiveLootCoordinator({
                 font,
                 sampleFps,
-                correctArrivals: ledgerCorrectsArrivals(font),
+                correctArrivals: true,
                 // Learning scores automatic recovery on recognized drops, which needs every selected frame read.
                 ocrAgreementFrames:
                     kind === "normal" && !values.learning ? NORMAL_LOOT_OCR_AGREEMENT_FRAMES : undefined,

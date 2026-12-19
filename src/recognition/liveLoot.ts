@@ -1,11 +1,6 @@
 import { normalLootColumn } from "./displayCapture";
 import { type LootRowAppearance, lootRowAppearances } from "./lootArrival";
-import {
-    LOOT_TEXT_LUMINANCE,
-    LootBrightnessLedger,
-    type LootLedgerEvent,
-    lootRowOpacities,
-} from "./lootBrightnessLedger";
+import { LootBrightnessLedger, type LootLedgerEvent } from "./lootBrightnessLedger";
 import type { LootSampleFps } from "./lootCaptureTiming";
 import type { LootFont } from "./lootFont";
 import { chroma, isGlyphPixel, luminance } from "./lootPixels";
@@ -1130,11 +1125,7 @@ export class LiveLootCoordinator {
             throw new Error("Cannot push loot frames after the coordinator is stopped or finished.");
         const rows = this.analyzeFrame(frame);
         const frameNumber = this.nextFrame;
-        this.ledger?.push(
-            frameNumber,
-            lootRowOpacities(frame, this.options.profile, LOOT_TEXT_LUMINANCE[this.options.font ?? "korean"]),
-            rows.count,
-        );
+        this.ledger?.pushFrame(frameNumber, frame, this.options.profile, rows.count);
         this.nextFrame += 1;
         this.frames.set(frameNumber, frame);
         while (this.frames.size > this.maximumRetainedFrames) {

@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { normalLootColumn } from "./displayCapture";
 import type { LootDetectionProfile, LootRoiFrame } from "./liveLoot";
 import { findLiveLootProfile } from "./liveLootProfiles";
-import { LOOT_TEXT_LUMINANCE, LootBrightnessLedger, lootRowOpacities } from "./lootBrightnessLedger";
+import { LootBrightnessLedger, lootRowOpacities, lootTextLuminanceSample } from "./lootBrightnessLedger";
 
 function profileAt(uiScalePercent: 80 | 100) {
     const artifact = findLiveLootProfile(3440, 1440, uiScalePercent);
@@ -10,7 +10,8 @@ function profileAt(uiScalePercent: 80 | 100) {
     return artifact.profile;
 }
 const profile = profileAt(80);
-const FULL = LOOT_TEXT_LUMINANCE.korean;
+/** What fully shown text reads in the Korean recordings at 80% UI scale. */
+const FULL = 228;
 
 /** Paints comb-shaped "text" into the bottom `rows` slots over uniform scenery. */
 function frameWithRows(
@@ -62,15 +63,23 @@ describe("loot row opacity", () => {
 
 const unmeasurable = Array.from({ length: 5 }, () => Number.NaN);
 
+/** How many bottom rows a detector finds that sees a row wherever the ledger reads one. */
+function rowsShown(opacities: number[]) {
+    const shown = [...opacities].reverse().findIndex((opacity) => !(opacity >= 0.5));
+    return shown < 0 ? opacities.length : shown;
+}
+
 /**
  * Feeds opacity frames (top slot first) the way the coordinator does: the tracker's count for a frame arrives after
- * the next frame was pushed. The last frame is then held so every difference has time to settle.
+ * the next frame was pushed. The last frame is then held so every difference has time to settle. Unless
+ * `detectedRows` says otherwise, the row detector finds the rows the ledger reads.
  */
-function audit(frames: number[][], counted: Record<number, number> = {}, detectedRows = 5) {
+function audit(frames: number[][], counted: Record<number, number> = {}, detectedRows?: number[]) {
     const ledger = new LootBrightnessLedger();
     const held = Array.from({ length: 20 }, () => frames[frames.length - 1]);
     [...frames, ...held].forEach((opacities, frame) => {
-        ledger.push(frame, opacities, detectedRows);
+        const detected = detectedRows?.[Math.min(frame, detectedRows.length - 1)];
+        ledger.push(frame, opacities, detected ?? rowsShown(opacities));
         for (let count = counted[frame - 1] ?? 0; count > 0; count--) ledger.counted(frame - 1);
     });
     return ledger.takeEvents();
@@ -95,6 +104,87 @@ const twoArrivals = [
     [0.2, 0.2, 0.2, 1, 1],
     [0.2, 0.2, 1, 1, 1],
 ];
+
+describe("loot text luminance", () => {
+    it.each([20, 150])("is what the newest row's text reads over scenery at luminance %i", (scenery) => {
+        expect(lootTextLuminanceSample(frameWithRows(scenery, 2, [FULL, FULL, FULL]), profile)).toBe(FULL);
+        const scaled = profileAt(100);
+        expect(lootTextLuminanceSample(frameWithRows(scenery, 1, [238, 238, 238], scaled), scaled)).toBe(238);
+    });
+
+    it("is what most of the text reaches, not its brightest pixels", () => {
+        const frame = frameWithRows(20, 1, [FULL, FULL, FULL]);
+        for (let x = normalLootColumn(profile.width, 0.27); x < normalLootColumn(profile.width, 0.55); x += 10) {
+            frame.pixels.set([255, 255, 255], (profile.bottomCenter * profile.width + x) * 4);
+        }
+        expect(lootTextLuminanceSample(frame, profile)).toBe(FULL);
+    });
+
+    it("is not read from a slot that holds nothing brighter than its background", () => {
+        expect(lootTextLuminanceSample(frameWithRows(200, 0, [FULL, FULL, FULL]), profile)).toBeUndefined();
+        expect(lootTextLuminanceSample(frameWithRows(20, 0, [FULL, FULL, FULL]), profile)).toBeUndefined();
+    });
+
+    /** Pushes frames that each show `rows` rows of gray `text`, all found by the detector. */
+    function show(ledger: LootBrightnessLedger, firstFrame: number, frames: number, rows: number, text: number) {
+        for (let frame = firstFrame; frame < firstFrame + frames; frame++) {
+            ledger.pushFrame(frame, frameWithRows(20, rows, [text, text, text]), profile, rows);
+        }
+    }
+
+    it("is learned from the capture before any frame is measured", () => {
+        const ledger = new LootBrightnessLedger();
+        show(ledger, 0, 31, 1, 200);
+        expect(ledger.textLuminance).toBeUndefined();
+        expect(ledger.arrivalBounds(30)).toBeUndefined();
+        show(ledger, 31, 1, 1, 200);
+        expect(ledger.textLuminance).toBe(200);
+        // Only against the luminance of this capture does a second row read as fully shown and prove its arrival.
+        show(ledger, 32, 1, 2, 200);
+        expect(ledger.arrivalBounds(32)).toEqual({ low: 1, high: 1 });
+    });
+
+    it("breaks the measurement when the learned value changes", () => {
+        const ledger = new LootBrightnessLedger();
+        show(ledger, 0, 40, 1, 200);
+        // Brighter rows still read as fully shown, and nothing arrives.
+        show(ledger, 40, 40, 1, FULL);
+        expect(ledger.textLuminance).toBe(200);
+        expect(ledger.arrivalBounds(79)).toEqual({ low: 0, high: 0 });
+        show(ledger, 80, 2, 1, FULL);
+        expect(ledger.textLuminance).toBe(FULL);
+        // The frame before was read with the other value, so the two cannot be compared.
+        expect(ledger.arrivalBounds(80)).toEqual({ low: 0, high: Number.POSITIVE_INFINITY });
+        expect(ledger.arrivalBounds(81)).toEqual({ low: 0, high: 0 });
+    });
+
+    it("is the commonest reading, so fading rows do not lower it", () => {
+        const ledger = new LootBrightnessLedger();
+        show(ledger, 0, 20, 1, FULL);
+        for (let step = 0; step < 31; step++) show(ledger, 20 + step, 1, 1, 100 + step * 4);
+        expect(ledger.textLuminance).toBeUndefined();
+        show(ledger, 51, 12, 1, FULL);
+        expect(ledger.textLuminance).toBe(FULL);
+    });
+
+    it("follows the latest minute of rows", () => {
+        const ledger = new LootBrightnessLedger();
+        const brighter = frameWithRows(20, 1, [250, 250, 250]);
+        const text = frameWithRows(20, 1, [FULL, FULL, FULL]);
+        for (let frame = 0; frame < 2000; frame++) ledger.pushFrame(frame, brighter, profile, 1);
+        expect(ledger.textLuminance).toBe(250);
+        for (let frame = 2000; frame < 2600; frame++) ledger.pushFrame(frame, text, profile, 1);
+        expect(ledger.textLuminance).toBe(FULL);
+    });
+
+    it("is not learned from frames without a detected row", () => {
+        const ledger = new LootBrightnessLedger();
+        for (let frame = 0; frame < 40; frame++) {
+            ledger.pushFrame(frame, frameWithRows(20, 1, [FULL, FULL, FULL]), profile, 0);
+        }
+        expect(ledger.textLuminance).toBeUndefined();
+    });
+});
 
 describe("loot brightness ledger", () => {
     it("reports an identical drop that replaced a row just as it started to fade", () => {
@@ -131,10 +221,10 @@ describe("loot brightness ledger", () => {
     it("still matches a count the tracker reports several frames late", () => {
         const ledger = new LootBrightnessLedger();
         twoArrivals.slice(0, 4).forEach((opacities, frame) => {
-            ledger.push(frame, opacities, 5);
+            ledger.push(frame, opacities, rowsShown(opacities));
         });
         ledger.counted(1);
-        for (let frame = 4; frame < 24; frame++) ledger.push(frame, twoArrivals[3], 5);
+        for (let frame = 4; frame < 24; frame++) ledger.push(frame, twoArrivals[3], rowsShown(twoArrivals[3]));
         expect(ledger.takeEvents()).toEqual([]);
     });
 
@@ -239,9 +329,9 @@ describe("loot brightness ledger", () => {
 
     it("tells how many rows can have arrived in a frame until it settles", () => {
         const ledger = new LootBrightnessLedger();
-        ledger.push(0, unmeasurable, 5);
-        ledger.push(1, [0.2, 0.2, 0.2, 0.2, 1], 5);
-        ledger.push(2, [0.2, 0.2, 0.2, 1, 1], 5);
+        ledger.push(0, unmeasurable, 1);
+        ledger.push(1, [0.2, 0.2, 0.2, 0.2, 1], 1);
+        ledger.push(2, [0.2, 0.2, 0.2, 1, 1], 2);
         expect([0, 1, 2, 3].map((frame) => ledger.arrivalBounds(frame))).toEqual([
             undefined,
             { low: 0, high: Number.POSITIVE_INFINITY },
@@ -250,13 +340,73 @@ describe("loot brightness ledger", () => {
         ]);
     });
 
+    it("takes rows that hold their reading for nothing new, unless the list is full", () => {
+        // Fully shown rows read against too high a text luminance look like fading rows that never fade.
+        const bounds = (held: number[], detectedRows: number) => {
+            const ledger = new LootBrightnessLedger();
+            for (let frame = 0; frame < 4; frame++) ledger.push(frame, held, detectedRows);
+            return ledger.arrivalBounds(3);
+        };
+        // With a free slot an arrival would have shown, however the rows are read.
+        expect(bounds([0.2, 0.2, 0.89, 0.89, 0.89], 3)).toEqual({ low: 0, high: 0 });
+        // A full list hides one behind rows that read alike.
+        expect(bounds([0.89, 0.89, 0.89, 0.89, 0.89], 5)).toEqual({ low: 0, high: Number.POSITIVE_INFINITY });
+    });
+
+    it("does not take a repeated frame for an arrival", () => {
+        // A fading stack looks like a shifted copy of itself, so "one row arrived" fits a repeat of it. That alone
+        // proves no arrival: "none arrived" is unexplained in a full list, not contradicted.
+        const ledger = new LootBrightnessLedger();
+        const fading = [0.47, 0.7, 1, 1, 1];
+        ledger.push(0, fading, 5);
+        ledger.push(1, fading, 5);
+        expect(ledger.arrivalBounds(1)).toEqual({ low: 0, high: 1 });
+    });
+
+    it("proves nothing about a row that the ledger misreads as it arrives", () => {
+        const ledger = new LootBrightnessLedger();
+        ledger.push(0, [0.2, 0.2, 0.2, 0.89, 0.89], 2);
+        ledger.push(1, [0.2, 0.2, 0.89, 0.89, 0.89], 3);
+        expect(ledger.arrivalBounds(1)).toEqual({ low: 0, high: Number.POSITIVE_INFINITY });
+    });
+
+    it("proves nothing about a row that only the row detector finds, until it has been there a frame", () => {
+        const ledger = new LootBrightnessLedger();
+        const unread = [0.2, 0.2, 0.2, 0.2, 0.2];
+        ledger.push(0, unread, 0);
+        ledger.push(1, unread, 1);
+        expect(ledger.arrivalBounds(1)).toEqual({ low: 0, high: Number.POSITIVE_INFINITY });
+        // The detector found it a frame earlier and nothing else changed, so nothing arrived.
+        ledger.push(2, unread, 1);
+        expect(ledger.arrivalBounds(2)).toEqual({ low: 0, high: 0 });
+        // In a full list of rows the ledger cannot read, an arrival would change nothing it can see.
+        ledger.push(3, unread, 5);
+        ledger.push(4, unread, 5);
+        expect(ledger.arrivalBounds(4)).toEqual({ low: 0, high: Number.POSITIVE_INFINITY });
+    });
+
+    it("proves nothing where a reading rose without the row detector finding a row", () => {
+        const ledger = new LootBrightnessLedger();
+        ledger.push(0, [0.2, 0.2, 0.2, 0.2, 1], 1);
+        // Too dim for a row that just started fading, and no row to the detector: scenery, most likely.
+        ledger.push(1, [0.2, 0.2, 0.2, 0.55, 1], 1);
+        expect(ledger.arrivalBounds(1)).toEqual({ low: 0, high: Number.POSITIVE_INFINITY });
+    });
+
+    it("does not take a fully shown reading the row detector did not find for a new row", () => {
+        const ledger = new LootBrightnessLedger();
+        ledger.push(0, [0.2, 0.2, 0.2, 0.2, 1], 1);
+        ledger.push(1, [0.2, 0.2, 0.2, 1, 1], 0);
+        expect(ledger.arrivalBounds(1)).toEqual({ low: 0, high: Number.POSITIVE_INFINITY });
+    });
+
     it("counts only rows the detector found as fully shown", () => {
         const frames = [
             [0.2, 0.2, 0.2, 0.2, 0.2],
             [0.2, 0.2, 0.2, 0.2, 1],
         ];
-        expect(audit(frames, {}, 0)).toEqual([]);
-        expect(audit(frames, {}, 1)).toEqual([{ kind: "missed", frame: 1, count: 1 }]);
+        expect(audit(frames, {}, [0, 0])).toEqual([]);
+        expect(audit(frames, {}, [0, 1])).toEqual([{ kind: "missed", frame: 1, count: 1 }]);
     });
 
     it("does not take rows the detector lost for a frame for new ones", () => {

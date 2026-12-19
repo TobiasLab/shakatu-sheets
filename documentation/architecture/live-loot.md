@@ -146,36 +146,61 @@ OCR evidence. Accepted OCR is never overridden, and automatic recoveries never t
 
 Normal loot at 16 FPS has a second arrival count, the brightness ledger, that reads no text. A new row appears
 fully opaque at the bottom and pushes every row up a slot, and rows fade in the order they arrived. Between two frames
-the ledger tries each number of arrivals and keeps those that put every row in the right slot with a brightness it
-could have: a fully shown row stays so or starts to fade, a fading row fades on or out of sight at a plausible rate,
-and rows that start fading in the same frame read alike, because only rows that arrived together do that.
+the ledger tries each number of arrivals against every row: a fully shown row stays so or starts to fade, a fading row
+fades on or out of sight at a plausible rate, rows that start fading in the same frame read alike, because only rows
+that arrived together do that, and the new rows are fully shown rows that the row detector found.
 
 Row opacity compares each column's brightest unsaturated pixel with that column's own background, so how bright the
-scenery behind a row is does not change its reading. Scenery with contrast of its own can still raise a slot, so a new
-row must also be one the row detector found, while a row the detector loses for a frame is still there. A slot whose
-background is nearly as bright as the text cannot be measured. No lifetime is assumed: rows usually last 16 frames at 16 FPS, but about 20 in busy bursts.
+scenery behind a row is does not change its reading. Scenery with contrast of its own can still raise a slot, and a
+slot whose background is nearly as bright as the text cannot be measured. No lifetime is assumed: rows usually last 16
+frames at 16 FPS, but about 20 in busy bursts.
 
-The tracker's count of new rows in a frame stays within what the ledger proves. Where brightness shows more arrivals
+The ledger learns what fully shown text reads from the capture. The game draws loot text in one white, but thin strokes
+do not reach it, so the reading depends on font and UI scale: 228 for the Korean font at 80% and 238 for Strong Sword
+at 100% in the recordings. A row is fully shown for most of its time on screen, so the commonest reading of the newest
+row over the latest minute of rows is that value; about nine in ten row frames read exactly it. The ledger measures
+nothing until 32 frames agree, about two seconds of visible rows, and starts over when the value changes.
+
+The ledger only acts on what a frame proves, because a frame it misreads must not cost a drop. A number of arrivals is
+contradicted when a row did what no row does: a fully shown row vanished, a fading row brightened or faded too fast, or
+a row that both the ledger and the row detector see came from nowhere. It is unexplained when something is left that
+could be scenery or a row the ledger misreads. A frame proves something only when some number of arrivals explains it
+completely: at most the largest such number arrived, and at least the smallest number that is not contradicted. An
+arrival shows somewhere unless the list is full, as a reading that rises or a row the detector newly finds, so a slot
+where neither happened holds nothing that arrived, however it is read. A full list can hide an arrival behind rows that
+read alike, so there a row that should be fading and holds its reading leaves the frame unexplained.
+
+The learned value can still be wrong: something brighter than the text that repeats, such as saturated white, could
+outnumber the text for a while. Fully shown rows then read as fading rows that never fade, which proves nothing, so the
+ledger goes quiet instead of removing drops. Replayed with a value forced 7% and 12% too high, a Korean recording lost
+no drop and only the corrections; with the fixed value this replaced, the same recording replayed 5% darker kept 1 of
+961 drops, because every count was corrected to none.
+
+The tracker's count of new rows in a frame stays within what the ledger proves. Where brightness proves more arrivals
 than the tracker counted, the extra bottom rows become new drops, such as identical drops that scrolled the list. Where
-it shows fewer, the tracker counts only that many, so a fading row is not counted again or captured as a fragment. The
-tracker settles each frame one frame later, after the ledger has seen it, so this adds no delay. Where the ledger cannot
-see an arrival it proves nothing and the tracker's count stands: where several numbers of arrivals fit a frame equally
-well, such as while every slot holds a fully shown row, and across frames it cannot measure. Corrections are on for the
-Korean font, which the ledger was checked on.
+it proves fewer, the tracker counts only that many, so a fading row is not counted again or captured as a fragment. The
+tracker settles each frame one frame later, after the ledger has seen it, so this adds no delay. Otherwise the
+tracker's count stands: where several numbers of arrivals explain a frame, such as while every slot holds a fully shown
+row, where none does, across frames it cannot measure, and until it has learned the text luminance.
 
 Builds that can record ROI samples also log where the counts still differ. A difference that lasts 12 frames becomes a
 `missed-drop` (brightness shows an arrival the tracker did not count) or a `phantom-drop` (the tracker counted a drop
 without one), dated by the frame it appeared in. A difference in the last second before capture ends is not reported.
 
-Text luminance is fixed per font (228 Korean, 218 Strong Sword) from 3440×1440 recordings at 80% UI scale; Strong
-Sword and 100% scale are unverified. On four Korean recordings (3.3 hours, 8,922 counted drops) the ledger found 27
+On four Korean recordings at 3440×1440 and 80% UI scale (3.3 hours, 8,922 counted drops) the ledger found 27
 drops the tracker missed, mostly identical drops that scrolled the list, and 24 rows the tracker counted without an
 arrival, which the app showed as "Capture too brief" or silently counted twice. All were confirmed in the frames, and
 it found nothing else. With corrections, all 27 are counted with the right item and quantity and all 24 are gone. A
 real drop that was first captured as a fragment and then counted again is now read once, at its arrival. 16 of the 28
 entries left to check are gone, and three drops the tracker had misread next to these are read correctly. No other
 result changes. On the hour with a known in-game total, recognized Branch of Abundance plus the one entry left to check
-matches the game's 20,106 exactly.
+matches the game's 20,106 exactly. Replays with the learned text luminance and the rules above give the same results.
+
+On a Strong Sword recording at 2560×1440 and 100% UI scale (6 minutes, 139 counted drops) the ledger found two rows
+counted without an arrival, both "Capture too brief" fragments confirmed in the frames, and corrections remove exactly
+those. That recording has no missed drop, and no Strong Sword recording at 80% is left to replay, so adding a missed
+drop in Strong Sword and everything at 80% are unverified. Thin strokes on coloured row backgrounds may read dimmer
+there; the ledger would then leave those rows to the tracker.
 
 ## Diagnostics and pixel lifetime
 
@@ -209,8 +234,8 @@ Reviewed recordings provide regression coverage, not complete session recall or 
 can be missed between samples; an unchanged full stack cannot prove how many identical arrivals occurred. Confident
 OCR mistakes remain possible despite consensus. Keep independent held-out recordings separate from development cases.
 
-Evidence includes 3440×1440 normal loot at both scales and Strong Sword recordings at 80%. Native 1920×1080 and
-2560×1440 gameplay, 100% rare-banner calibration, Strong Sword gameplay at 100%, and native Windows gameplay need
-further validation.
+Evidence includes 3440×1440 normal loot at both scales, Strong Sword recordings at 80%, and six minutes of Strong Sword
+normal loot at 2560×1440 and 100%. Native 1920×1080 gameplay, longer 2560×1440 and 100% Strong Sword sessions, 100%
+rare-banner calibration, and native Windows gameplay need further validation.
 Synthetic geometry tests, cross-compilation, and offline replay do not establish live throughput or gameplay impact.
 Use the [performance protocol](../development/performance.md) for those measurements.
