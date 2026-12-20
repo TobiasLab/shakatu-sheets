@@ -63,9 +63,9 @@ describe("loot row opacity", () => {
 
 const unmeasurable = Array.from({ length: 5 }, () => Number.NaN);
 
-/** How many bottom rows a detector finds that sees a row wherever the ledger reads one. */
+/** How many bottom rows a detector finds that sees a row wherever the ledger reads one or cannot measure. */
 function rowsShown(opacities: number[]) {
-    const shown = [...opacities].reverse().findIndex((opacity) => !(opacity >= 0.5));
+    const shown = [...opacities].reverse().findIndex((opacity) => opacity < 0.5);
     return shown < 0 ? opacities.length : shown;
 }
 
@@ -156,6 +156,16 @@ describe("loot text luminance", () => {
         // The frame before was read with the other value, so the two cannot be compared.
         expect(ledger.arrivalBounds(80)).toEqual({ low: 0, high: Number.POSITIVE_INFINITY });
         expect(ledger.arrivalBounds(81)).toEqual({ low: 0, high: 0 });
+    });
+
+    it("has to read a fully shown row again when the learned value changes", () => {
+        const ledger = new LootBrightnessLedger();
+        show(ledger, 0, 40, 1, 200);
+        show(ledger, 40, 41, 1, FULL);
+        expect(ledger.textLuminance).toBe(FULL);
+        // One frame was read with the new value, and a dimmer row does not read as fully shown.
+        show(ledger, 81, 1, 1, 205);
+        expect(ledger.arrivalBounds(81)).toEqual({ low: 0, high: Number.POSITIVE_INFINITY });
     });
 
     it("is the commonest reading, so fading rows do not lower it", () => {
@@ -340,17 +350,43 @@ describe("loot brightness ledger", () => {
         ]);
     });
 
-    it("takes rows that hold their reading for nothing new, unless the list is full", () => {
+    it("proves nothing until it has read a fully shown row in two frames running", () => {
         // Fully shown rows read against too high a text luminance look like fading rows that never fade.
-        const bounds = (held: number[], detectedRows: number) => {
-            const ledger = new LootBrightnessLedger();
-            for (let frame = 0; frame < 4; frame++) ledger.push(frame, held, detectedRows);
-            return ledger.arrivalBounds(3);
-        };
-        // With a free slot an arrival would have shown, however the rows are read.
-        expect(bounds([0.2, 0.2, 0.89, 0.89, 0.89], 3)).toEqual({ low: 0, high: 0 });
-        // A full list hides one behind rows that read alike.
-        expect(bounds([0.89, 0.89, 0.89, 0.89, 0.89], 5)).toEqual({ low: 0, high: Number.POSITIVE_INFINITY });
+        const dim: [number[], number] = [[0.2, 0.2, 0.89, 0.89, 0.89], 3];
+        expect(proven([dim, dim, dim, dim])).toEqual(nothing);
+        // A drop arrives among them just as the row above it starts to fade and the detector loses that row. The new
+        // row reads like the one it replaced, so nothing the ledger sees has changed.
+        expect(
+            proven([
+                [[0.2, 0.2, 0.2, 0.2, 0.89], 1],
+                [[0.2, 0.2, 0.2, 0.66, 0.89], 1],
+            ]),
+        ).toEqual(nothing);
+        // One frame is not enough: scenery passes for a fully shown row that long.
+        const empty: [number[], number] = [[0.2, 0.2, 0.2, 0.2, 0.2], 0];
+        const shown: [number[], number] = [[0.2, 0.2, 0.2, 0.2, 1], 1];
+        expect(proven([empty, shown])).toEqual(nothing);
+        expect(proven([empty, shown, shown])).toEqual({ low: 0, high: 0 });
+        expect(proven([empty, shown, shown], 1)).toEqual(nothing);
+    });
+
+    it("proves nothing once the bottom row holds a reading as a fading row would not", () => {
+        const shown: [number[], number] = [[0.2, 0.2, 0.2, 0.2, 1], 1];
+        const held: [number[], number] = [[0.2, 0.2, 0.2, 0.2, 0.8], 1];
+        // A fading row falls every frame, and a repeated frame or two changes nothing about that.
+        expect(proven([shown, shown, held, held, held, held])).toEqual({ low: 0, high: 0 });
+        // After four it is a fully shown row that the ledger misreads, and so may any other row be.
+        expect(proven([shown, shown, held, held, held, held, held])).toEqual(nothing);
+        // Two frames of a fully shown row show that it reads rows again.
+        expect(proven([shown, shown, held, held, held, held, held, shown])).toEqual(nothing);
+        expect(proven([shown, shown, held, held, held, held, held, shown, shown])).toEqual({ low: 0, high: 0 });
+    });
+
+    it("proves nothing in a full list of rows that hold their reading", () => {
+        // An arrival hides behind rows that read alike, and a full list has no free slot for it to show in.
+        const full: [number[], number] = [[1, 1, 1, 1, 1], 5];
+        const fading: [number[], number] = [[0.89, 0.89, 0.89, 1, 1], 5];
+        expect(proven([full, full, fading, fading])).toEqual({ low: 0, high: Number.POSITIVE_INFINITY });
     });
 
     it("does not take a repeated frame for an arrival", () => {
@@ -370,52 +406,252 @@ describe("loot brightness ledger", () => {
         expect(ledger.arrivalBounds(1)).toEqual({ low: 0, high: Number.POSITIVE_INFINITY });
     });
 
-    it("proves nothing about a row that only the row detector finds, until it has been there a frame", () => {
+    it("takes what the detector finds on an empty list for no arrival when the ledger reads no row there", () => {
+        const shown: [number[], number] = [[0.2, 0.2, 0.2, 0.2, 1], 1];
+        const bounds = (reading: number) =>
+            proven([shown, shown, [[0.2, 0.2, 0.2, 0.2, 0.2], 0], [[0.2, 0.2, 0.2, 0.2, reading], 1]]);
+        // Recorded on a carved floor: the detector found a row that read 0.34, and no loot was on screen.
+        expect(bounds(0.34)).toEqual({ low: 0, high: 0 });
+        expect(bounds(0.49)).toEqual({ low: 0, high: 0 });
+        // Too dim for a new row, but a row all the same: it may be one that the ledger misreads.
+        expect(bounds(0.5)).toEqual(nothing);
+        expect(bounds(0.78)).toEqual(nothing);
+        expect(bounds(0.92)).toEqual(nothing);
+        expect(bounds(1)).toEqual({ low: 1, high: 1 });
+        // The slot read as much before the detector found a row in it, so nothing arrived there.
+        expect(proven([shown, shown, [[0.2, 0.2, 0.2, 0.2, 0.72], 0], [[0.2, 0.2, 0.2, 0.2, 0.72], 1]])).toEqual({
+            low: 0,
+            high: 0,
+        });
+    });
+
+    it("proves nothing about a row that only the row detector finds above the rows", () => {
         const ledger = new LootBrightnessLedger();
-        const unread = [0.2, 0.2, 0.2, 0.2, 0.2];
-        ledger.push(0, unread, 0);
-        ledger.push(1, unread, 1);
+        ledger.push(0, [0.2, 0.2, 0.2, 0.2, 1], 1);
+        ledger.push(1, [0.2, 0.2, 0.2, 0.2, 1], 2);
         expect(ledger.arrivalBounds(1)).toEqual({ low: 0, high: Number.POSITIVE_INFINITY });
         // The detector found it a frame earlier and nothing else changed, so nothing arrived.
-        ledger.push(2, unread, 1);
+        ledger.push(2, [0.2, 0.2, 0.2, 0.2, 1], 2);
         expect(ledger.arrivalBounds(2)).toEqual({ low: 0, high: 0 });
         // In a full list of rows the ledger cannot read, an arrival would change nothing it can see.
+        const unread = [0.2, 0.2, 0.2, 0.2, 0.2];
         ledger.push(3, unread, 5);
         ledger.push(4, unread, 5);
         expect(ledger.arrivalBounds(4)).toEqual({ low: 0, high: Number.POSITIVE_INFINITY });
     });
 
-    it("proves nothing where a reading rose without the row detector finding a row", () => {
+    /** What `frames`, each with its opacities and the rows the detector found, prove about `frame`. */
+    function proven(frames: [number[], number][], frame = frames.length - 1) {
         const ledger = new LootBrightnessLedger();
-        ledger.push(0, [0.2, 0.2, 0.2, 0.2, 1], 1);
-        // Too dim for a row that just started fading, and no row to the detector: scenery, most likely.
-        ledger.push(1, [0.2, 0.2, 0.2, 0.55, 1], 1);
-        expect(ledger.arrivalBounds(1)).toEqual({ low: 0, high: Number.POSITIVE_INFINITY });
+        frames.forEach(([opacities, detectedRows], index) => {
+            ledger.push(index, opacities, detectedRows);
+        });
+        return ledger.arrivalBounds(frame);
+    }
+    const nothing = { low: 0, high: Number.POSITIVE_INFINITY };
+
+    it("reads no row where the row detector finds none, however bright the slot", () => {
+        // Recorded on a white stone floor, which reads like fully shown text in every slot. A drop arrives, and the
+        // detector finds that one row.
+        const shown: [number[], number] = [[0.2, 0.2, 0.2, 0.2, 1], 1];
+        expect(proven([shown, shown, [[0.1, 0.57, 0.69, 0.87, 0.39], 0], [[0.86, 1.24, 1.08, 1.12, 1.02], 1]])).toEqual(
+            { low: 0, high: 1 },
+        );
+        // Two frames later nothing arrives: the floor above the row is not that row pushed up.
+        expect(
+            proven([
+                [[1.07, 1.02, 0.91, 0.9, 1.01], 1],
+                [[1.03, 1.17, 1.18, 1.12, 1.01], 1],
+            ]),
+        ).toEqual({ low: 0, high: 0 });
+        // Recorded: the floor above two rows could pass for a row that just started fading, which proves no arrival.
+        expect(
+            proven([
+                [[0.73, 0.72, 0.94, 1, 0.99], 2],
+                [[0.8, 1.04, 0.85, 1, 1], 2],
+            ]),
+        ).toEqual({ low: 0, high: 1 });
     });
 
-    it("does not take a fully shown reading the row detector did not find for a new row", () => {
-        const ledger = new LootBrightnessLedger();
-        ledger.push(0, [0.2, 0.2, 0.2, 0.2, 1], 1);
-        ledger.push(1, [0.2, 0.2, 0.2, 1, 1], 0);
-        expect(ledger.arrivalBounds(1)).toEqual({ low: 0, high: Number.POSITIVE_INFINITY });
+    it("lets a row start fading where the detector no longer finds it", () => {
+        // Recorded: a drop arrives as the oldest row starts to fade, and the detector stops finding that row.
+        expect(
+            proven([
+                [[0.25, 0.17, 0.98, 1, 1], 3],
+                [[0.24, 0.69, 1, 1, 1], 3],
+            ]),
+        ).toEqual({ low: 0, high: 1 });
+    });
+
+    it("does not take a reading that rose for an arrival where a slot above reads more", () => {
+        // Recorded on a stone floor: bright scenery passes behind the list, and the detector finds a third row in it.
+        const rows: [number[], number] = [[0.34, 0.45, 0.57, 1, 1], 2];
+        expect(proven([rows, [[0.37, 0.86, 0.74, 1, 1], 3]])).toEqual({ low: 0, high: 2 });
+        // With nothing brighter above it, the same reading is the top row starting to fade as a drop arrives. Rows
+        // that fade alike read up to 0.1 apart.
+        expect(proven([rows, [[0.37, 0.46, 0.74, 1, 1], 3]])).toEqual({ low: 1, high: 1 });
+        expect(proven([rows, [[0.37, 0.83, 0.74, 1, 1], 3]])).toEqual({ low: 1, high: 2 });
+        expect(proven([rows, [[0.37, 0.85, 0.74, 1, 1], 3]])).toEqual({ low: 0, high: 2 });
+        // A fading row that brightens is the same.
+        const fading: [number[], number] = [[0.2, 0.2, 0.2, 0.6, 1], 2];
+        expect(proven([fading, [[0.2, 0.9, 0.3, 0.7, 1], 2]])).toEqual({ low: 0, high: 1 });
+        expect(proven([fading, [[0.2, 0.2, 0.3, 0.7, 1], 2]])).toEqual({ low: 1, high: 1 });
+    });
+
+    it("takes rows that start fading in one frame for rows that arrived together only if they fade alike", () => {
+        const rows: [number[], number] = [[0.34, 0.45, 0.57, 1, 1], 2];
+        // Two drops arrive as both rows start to fade. Rows that fade alike read up to 0.1 apart.
+        expect(proven([rows, [[0.37, 0.83, 0.74, 1, 1], 4]])).toEqual({ low: 2, high: 2 });
+        expect(proven([rows, [[0.37, 0.85, 0.74, 1, 1], 4]])).toEqual(nothing);
+        // Where the detector finds no row the reading may be scenery, so it rules nothing out: a drop may have arrived
+        // as a row started to fade, was lost by the detector and reads more than it shows.
+        expect(proven([rows, [[0.37, 0.85, 0.74, 1, 1], 3]])).toEqual({ low: 0, high: 2 });
+        const two: [number[], number] = [[0.2, 0.2, 0.2, 1, 1], 2];
+        expect(proven([two, two, [[0.2, 0.2, 0.92, 0.8, 1], 2]])).toEqual({ low: 0, high: 1 });
+    });
+
+    it("does not take a row that the detector finds for new while the ledger reads none there", () => {
+        // Recorded: a drop arrives in a full list and every row moves up, the top one nearly out of sight. That the
+        // detector finds it there, where the slot read less before, does not prove the arrival on its own.
+        expect(
+            proven([
+                [[0.12, 0.79, 0.99, 1, 0.99], 4],
+                [[0.47, 0.79, 0.99, 1, 0.99], 5],
+            ]),
+        ).toEqual({ low: 0, high: 1 });
+    });
+
+    it("does not judge a fading row where the detector no longer finds it", () => {
+        // The slot may show scenery by then, so a reading that rose there contradicts nothing.
+        expect(
+            proven([
+                [[0.2, 0.2, 0.2, 0.6, 1], 2],
+                [[0.2, 0.2, 0.2, 0.7, 1], 1],
+            ]),
+        ).toEqual({ low: 0, high: 0 });
+    });
+
+    it("proves nothing from a fading row that scenery brightens", () => {
+        // A drop would have pushed the row up, out of sight faster than rows fade. But what the slot reads is not
+        // the row alone, so that no drop arrived is not proven either.
+        expect(
+            proven([
+                [[0.2, 0.2, 0.2, 0.6, 1], 2],
+                [[0.2, 0.9, 0.2, 0.7, 1], 2],
+            ]),
+        ).toEqual(nothing);
+        // The same goes for a slot above the rows in which the detector finds a row as scenery brightens it.
+        expect(
+            proven([
+                [[0.3, 0.4, 0.4, 1, 1], 2],
+                [[0.3, 0.8, 0.55, 1, 1], 3],
+            ]),
+        ).toEqual(nothing);
+    });
+
+    it("drops what a frame proved when the next frame does not follow from it", () => {
+        // Recorded: five rows fade, and in the middle frame bright scenery raises the top one's reading, which only
+        // an arrival explains. A frame later that row would have faded out of sight faster than rows do.
+        const frames: [number[], number][] = [
+            [[0.41, 0.8, 1, 1, 0.99], 4],
+            [[0.66, 0.71, 1, 1, 1], 5],
+            [[0.19, 0.38, 0.7, 1, 1], 3],
+        ];
+        expect(proven(frames.slice(0, 2))).toEqual({ low: 1, high: 3 });
+        expect(proven(frames, 1)).toEqual(nothing);
+    });
+
+    it("proves no more arrivals than rows are still fully shown a frame later", () => {
+        const frames: [number[], number][] = [
+            [[0.2, 0.2, 0.2, 0.2, 1], 1],
+            [[0.2, 0.2, 1, 1, 1], 3],
+            [[0.2, 0.2, 0.8, 0.8, 1], 3],
+        ];
+        expect(proven(frames.slice(0, 2))).toEqual({ low: 2, high: 2 });
+        // A row that arrived a frame ago is not fading yet, so the two were not both new.
+        expect(proven(frames, 1)).toEqual({ low: 1, high: 2 });
+    });
+
+    it("proves nothing while a row may be in a slot that cannot be measured", () => {
+        const rows: [number[], number] = [[0.2, 0.2, 0.2, 1, 1], 2];
+        // A drop may have pushed the top row there, where it would be starting to fade.
+        expect(proven([rows, [[0.2, 0.2, Number.NaN, 1, 1], 2]])).toEqual(nothing);
+        expect(proven([rows, [[Number.NaN, 0.2, 0.2, 1, 1], 2]])).toEqual({ low: 0, high: 0 });
     });
 
     it("counts only rows the detector found as fully shown", () => {
         const frames = [
-            [0.2, 0.2, 0.2, 0.2, 0.2],
             [0.2, 0.2, 0.2, 0.2, 1],
+            [0.2, 0.2, 0.2, 0.2, 1],
+            [0.2, 0.2, 0.2, 1, 1],
         ];
-        expect(audit(frames, {}, [0, 0])).toEqual([]);
-        expect(audit(frames, {}, [0, 1])).toEqual([{ kind: "missed", frame: 1, count: 1 }]);
+        expect(audit(frames, {}, [1, 1, 1])).toEqual([]);
+        expect(audit(frames, {}, [1, 1, 2])).toEqual([{ kind: "missed", frame: 2, count: 1 }]);
     });
 
     it("does not take rows the detector lost for a frame for new ones", () => {
         const ledger = new LootBrightnessLedger();
         const shown = [0.2, 0.2, 0.2, 1, 1];
-        [2, 0, 2].forEach((detectedRows, frame) => {
+        [2, 2, 0, 2].forEach((detectedRows, frame) => {
             ledger.push(frame, shown, detectedRows);
         });
-        expect(ledger.arrivalBounds(2)).toEqual({ low: 0, high: 0 });
+        // The slots read fully shown a frame earlier too, so nothing proves that the rows arrived, or that they did not.
+        expect(ledger.arrivalBounds(3)).toEqual({ low: 0, high: 2 });
+    });
+
+    it("drops what a frame proved when the detector finds a fully shown row a frame late", () => {
+        // A slot above the rows that reads fully shown where the detector finds no row is scenery, so nothing arrived.
+        const frames: [number[], number][] = [
+            [[0.2, 0.2, 0.2, 0.2, 1], 1],
+            [[0.2, 0.2, 0.2, 0.2, 1], 1],
+            [[0.2, 0.2, 0.2, 1, 1], 1],
+        ];
+        expect(proven(frames)).toEqual({ low: 0, high: 0 });
+        expect(proven([...frames, [[0.2, 0.2, 0.2, 1, 1], 1]], 2)).toEqual({ low: 0, high: 0 });
+        // Unless the detector finds a row there a frame later: then it was a row, and the drop that pushed it up.
+        expect(proven([...frames, [[0.2, 0.2, 0.2, 1, 1], 2]], 2)).toEqual(nothing);
+        // That row may have started to fade by then.
+        expect(proven([...frames, [[0.2, 0.2, 0.2, 0.8, 1], 2]], 2)).toEqual(nothing);
+        // A row that arrives a frame later, in a slot that read no row, takes nothing from what the frame proved.
+        expect(proven([frames[0], frames[1], [[0.2, 0.2, 0.2, 1, 1], 2]], 1)).toEqual({ low: 0, high: 0 });
+    });
+
+    it("does not take a fading row that the detector finds again for a new one", () => {
+        // A drop arrives, and the detector finds the fading row above the fully shown ones again, which it had lost.
+        const frames: [number[], number][] = [
+            [[0.1, 0.1, 0.75, 1, 1], 2],
+            [[0.1, 0.62, 1, 1, 1], 4],
+        ];
+        expect(proven(frames)).toEqual({ low: 1, high: 2 });
+        // A row that reads more than the slot it came from did not come from there: both rows are new.
+        expect(proven([frames[0], [[0.1, 0.9, 1, 1, 1], 4]])).toEqual({ low: 2, high: 2 });
+    });
+
+    it("proves no arrival from a slot that could not be measured a frame earlier", () => {
+        const shown: [number[], number] = [[0.2, 0.2, 0.2, 0.2, 1], 1];
+        const unmeasured = Number.NaN;
+        // The detector found nothing in the frame between, so the frame counts as measured, but the row may have been
+        // there all along.
+        const blind: [number[], number] = [[unmeasured, unmeasured, unmeasured, unmeasured, unmeasured], 0];
+        expect(proven([shown, shown, blind, shown])).toEqual({ low: 0, high: 1 });
+        expect(proven([shown, shown, [[0.2, 0.2, 0.2, 0.2, unmeasured], 0], shown])).toEqual({ low: 0, high: 1 });
+        const two: [number[], number] = [[0.2, 0.2, 0.2, 1, 1], 2];
+        expect(proven([two, two, blind, two])).toEqual({ low: 0, high: 2 });
+        // A row the detector finds there may be new or not, even if nothing else could have arrived.
+        expect(proven([shown, shown, [[0.2, 0.2, 0.2, unmeasured, 1], 1], [[0.2, 0.2, 0.2, 0.75, 0.75], 2]])).toEqual(
+            nothing,
+        );
+        // Nor is it scenery for reading as no row at all on a list that was empty: it was not measured there either.
+        expect(proven([shown, shown, blind, [[0.2, 0.2, 0.2, 0.2, 0.45], 1]])).toEqual(nothing);
+    });
+
+    it("drops what a frame proved when the next frame cannot be measured", () => {
+        const ledger = new LootBrightnessLedger();
+        ledger.push(0, [0.2, 0.2, 0.2, 0.2, 1], 1);
+        ledger.push(1, [0.2, 0.2, 0.2, 0.2, 1], 1);
+        expect(ledger.arrivalBounds(1)).toEqual({ low: 0, high: 0 });
+        ledger.push(2, undefined, 1);
+        expect(ledger.arrivalBounds(1)).toEqual(nothing);
     });
 
     it("trusts the tracker while every slot holds a fully shown row", () => {
