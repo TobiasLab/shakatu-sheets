@@ -4,7 +4,8 @@ import { chroma, luminance } from "./lootPixels";
 
 // Opacity thresholds, from 132,000 frames of Korean recordings at 16 FPS. A fully shown row reads about 0.99. Its
 // first fading frame reads 0.67 to 0.90, and each later frame up to 0.30 less, so it fades out of sight only from
-// below 0.85. A slot without a row reads under 0.4 in all but one frame in a thousand.
+// below 0.85. A slot without a row reads under 0.4 there in all but one frame in a thousand. Over bright, speckled
+// scenery, such as the stone floors of Magaia, it reads anything up to a fully shown row.
 const BRIGHT = 0.93;
 const FADING = 0.5;
 /** The least a row reads on its first fading frame. Dimmer entries next to the fully shown rows are scenery. */
@@ -15,8 +16,14 @@ const FRESH_FADE = 0.6;
  */
 const MINIMUM_FADE_STEP = 0.03;
 const MAXIMUM_FADE_STEP = 0.35;
-/** How far apart rows that start fading in the same frame may read. Only rows that arrived together do that. */
+/** How far apart rows that fade alike may read. Rows that start fading in the same frame arrived together and do. */
 const TOGETHER_FADE_SPREAD = 0.1;
+/**
+ * How many frames running the bottom row may hold its reading before the ledger no longer trusts a reading below fully
+ * shown. A fading row falls every frame, bar a repeated frame, so a row that holds below fully shown is one the ledger
+ * misreads. Frames in which the row still read as fully shown count too.
+ */
+const HELD_FRAMES = 4;
 /**
  * How long a difference must last to be reported, in case the two counters date the same drop a few frames apart. In
  * the recordings they never did: every drop both saw has the same frame in both.
@@ -107,17 +114,30 @@ export type LootLedgerEvent = {
     count: number;
 };
 
-/** A measured frame. Rows sit at the bottom of the list: fully shown ones first, then fading ones above them. */
+/**
+ * A measured frame. Rows sit at the bottom of the list: fully shown ones first, then fading ones above them. A row
+ * has a dark panel behind its text and an empty slot shows the scenery, which the row detector tells apart and a
+ * reading does not: bright, speckled scenery reads like text. So a slot holds a row only where the detector found one.
+ */
 type Stack = {
-    /** Opacity of each slot, bottom slot first. */
-    opacities: number[];
-    /** Fully shown rows at the bottom, each also found by the row detector. Only these can be new. */
-    bright: number;
-    /** Rows from the bottom up to the first slot that is neither fully shown nor fading, found by the detector or not. */
-    rows: number;
+    /** What each slot reads, bottom slot first: a row's opacity where there is a row, and the scenery elsewhere. */
+    readings: number[];
     /** Bottom rows the row detector found. */
     detected: number;
+    /** Fully shown rows at the bottom, all found by the detector. Only these can be new. */
+    bright: number;
+    /** Rows the detector found from the bottom up to the first that is neither fully shown nor fading. */
+    rows: number;
 };
+
+/**
+ * Whether a slot above `slot` reads clearly more than it does. Rows fade in the order they arrived, so a row reads no
+ * more than the row below it, bar the spread of rows that fade alike. The higher reading is therefore scenery, and
+ * scenery that bright can be all that `slot` reads.
+ */
+function outshone(stack: Stack, slot: number) {
+    return stack.readings.some((above, index) => index > slot && above - stack.readings[slot] > TOGETHER_FADE_SPREAD);
+}
 
 /**
  * How "`arrived` rows arrived" fits `current`. Every row of `previous` moves up that many slots, or out of the list,
@@ -125,65 +145,102 @@ type Stack = {
  *
  * It is contradicted when a row did what no row does: a fully shown row vanished, a fading row brightened or faded too
  * fast, or a row that both the ledger and the row detector see came from nowhere. It is unexplained when something is
- * left that could be scenery or a row the ledger misreads. Otherwise it explains the frame.
+ * left that could be scenery or a row the ledger misreads. It is unmeasured when a row would be in a slot that cannot
+ * be measured. Otherwise it explains the frame.
+ *
+ * In every recording the detector finds a row for as long as it is fully shown, but it often loses the row as it
+ * starts to fade and may find it again later. So a slot without a detected row that reads fully shown is scenery, a
+ * row that was fully shown may be on its first fading frame there, where scenery may add to what it reads, and a
+ * fading row there is out of sight. A row the detector newly finds came from nowhere only if it also reads more than
+ * the slot it would have moved up from. Scenery only adds to what a slot reads, so a reading that fell too far
+ * contradicts whatever the detector found.
  *
  * An arrival shows somewhere unless the list is full: a reading rises, or the detector finds a row it did not find a
  * frame earlier. So a slot where neither happened holds nothing that arrived, whatever it is. A full list hides an
  * arrival behind rows that all read alike, and there a row that should be fading and holds its reading is
  * unexplained: the frame may be a repeat, or the text luminance too high and the row fully shown.
  */
-function arrivalFit(previous: Stack, current: Stack, arrived: number): "explained" | "unexplained" | "contradicted" {
-    const extent = Math.max(current.rows, current.detected);
-    const full = extent >= current.opacities.length;
+function arrivalFit(previous: Stack, current: Stack, arrived: number) {
+    const full = current.detected >= current.readings.length;
     let unexplained = false;
     let accounted = arrived;
     let dimmestStart = Number.POSITIVE_INFINITY;
     let brightestStart = 0;
-    for (let row = 0; row < previous.rows && row + arrived < current.opacities.length; row++) {
-        const before = previous.opacities[row];
-        const after = current.opacities[row + arrived];
+    for (let row = 0; row < previous.rows && row + arrived < current.readings.length; row++) {
+        const slot = row + arrived;
+        const before = previous.readings[row];
+        const after = current.readings[slot];
+        if (Number.isNaN(after)) return "unmeasured";
         if (before >= BRIGHT) {
-            if (after < FRESH_FADE) return "contradicted";
-            if (after < BRIGHT) {
+            // The detector finds a row for as long as it is fully shown, so a slot without one that reads so is scenery.
+            if (after < FRESH_FADE || (after >= BRIGHT && slot >= current.detected)) return "contradicted";
+            if (after < BRIGHT && slot < current.detected) {
                 dimmestStart = Math.min(dimmestStart, after);
                 brightestStart = Math.max(brightestStart, after);
             }
-        } else if (after < FADING) {
-            // Out of sight, which a row that was barely fading cannot reach in one frame.
-            if (before - FADING > MAXIMUM_FADE_STEP) return "contradicted";
-        } else if (after - before >= MINIMUM_FADE_STEP || before - after > MAXIMUM_FADE_STEP) {
+        } else if (before - after > MAXIMUM_FADE_STEP) {
             return "contradicted";
-        } else if (full && before - after < MINIMUM_FADE_STEP) {
-            unexplained = true;
+        } else if (slot < current.detected) {
+            if (after - before >= MINIMUM_FADE_STEP) {
+                // A fading row does not brighten, unless it is scenery that the slot reads.
+                if (!outshone(current, slot)) return "contradicted";
+                unexplained = true;
+            } else if (full && before - after < MINIMUM_FADE_STEP) {
+                unexplained = true;
+            }
         }
-        accounted = row + arrived + 1;
+        accounted = slot + 1;
     }
-    // Rows that start fading together arrived together, and fade alike.
+    // Rows that start fading together arrived together, and fade alike. Only readings of detected rows are compared:
+    // scenery may be all that another slot reads.
     if (brightestStart - dimmestStart > TOGETHER_FADE_SPREAD) return "contradicted";
-    for (let slot = accounted; slot < extent; slot++) {
-        const read = slot < current.rows;
-        const rose = current.opacities[slot] - previous.opacities[slot] >= MINIMUM_FADE_STEP;
-        if (read && rose && slot < current.detected) return "contradicted";
-        if (!full && !rose && (read || slot < previous.detected)) continue;
+    for (let slot = accounted; slot < current.detected; slot++) {
+        const before = previous.readings[slot];
+        const after = current.readings[slot];
+        // Nothing shows what a slot held that could not be measured a frame earlier.
+        if (!Number.isNaN(before)) {
+            // A row arrives fully shown. On an empty list, what reads as no row at all is scenery or a faded row's
+            // trace.
+            if (previous.detected === 0 && after < FADING) continue;
+            const read = slot < current.rows;
+            const rose = after - before >= MINIMUM_FADE_STEP;
+            // A row here was `arrived` slots lower a frame earlier, where the detector may not have found it.
+            const brightened = after - previous.readings[slot - arrived] >= MINIMUM_FADE_STEP;
+            if (read && rose && brightened && !outshone(current, slot)) return "contradicted";
+            if (!full && !rose && (read || slot < previous.detected)) continue;
+        }
         unexplained = true;
     }
     return unexplained ? "unexplained" : "explained";
 }
 
 /**
- * The fewest and most arrivals that `current` proves. Only a frame that some number of arrivals explains completely
- * proves anything: at most the largest such number, and at least the smallest number that is not contradicted. They
- * differ when the frames cannot tell them apart.
+ * Whether the detector finds a row in `current` where `previous` already read a fully shown one and it found none.
+ * `arrivalFit` took that slot for scenery in `previous`, so what `previous` proved does not stand.
+ */
+function foundLate(previous: Stack, current: Stack) {
+    for (let slot = previous.detected; slot < current.detected; slot++) {
+        if (previous.readings[slot] >= BRIGHT) return true;
+    }
+    return false;
+}
+
+/**
+ * The fewest and most arrivals that `current` proves, or undefined when it proves nothing. Only a frame that some
+ * number of arrivals explains completely proves anything: at most the largest such number, and at least the smallest
+ * number that is not contradicted. They differ when the frames cannot tell them apart. A row that may be in a slot
+ * that cannot be measured leaves nothing proven.
  */
 function arrivalRange(previous: Stack, current: Stack) {
     let low: number | undefined;
     let high: number | undefined;
     for (let arrived = 0; arrived <= current.bright; arrived++) {
         const fit = arrivalFit(previous, current, arrived);
+        if (fit === "unmeasured") return undefined;
         if (fit !== "contradicted") low ??= arrived;
         if (fit === "explained") high = arrived;
     }
-    return high === undefined ? { low: 0, high: Number.POSITIVE_INFINITY } : { low: low ?? 0, high };
+    return high === undefined ? undefined : { low: low ?? 0, high };
 }
 
 /**
@@ -194,6 +251,11 @@ function arrivalRange(previous: Stack, current: Stack) {
  * row in the right slot with a brightness it could have. No text is compared and no lifetime is assumed, so identical
  * drops and stretched lifetimes do not matter.
  *
+ * Bright, speckled scenery reads like text, so a row is only where the row detector finds one. What a frame proves is
+ * kept only if the next frame can be explained too, and only as far as the rows that arrived are still fully shown
+ * then: scenery that was taken for a row rarely behaves like one for two frames. It is also dropped when the detector
+ * finds a row a frame late where a slot already read fully shown, because the frame was then judged without that row.
+ *
  * Where several numbers of arrivals explain a frame, any of them agrees with the tracker; for example, while every
  * slot holds a fully shown row an arrival changes nothing. Where none explains it completely, the frame proves
  * nothing and any count agrees: the ledger leaves the tracker alone rather than act on a frame it may misread.
@@ -203,7 +265,9 @@ function arrivalRange(previous: Stack, current: Stack) {
  * The ledger learns the text luminance from the capture. A row is fully shown for most of its time on screen and then
  * reads one value, so the commonest recent reading of the newest row is that value. Until two seconds' worth of
  * frames agree on it, no frame is measured. A value that is too high for the capture makes fully shown rows read as
- * fading rows that never fade. No such row can be new, so nothing explains a frame in which one arrives.
+ * fading rows that never fade, and an arrival among them can pass for no arrival. So a frame proves something only
+ * while the ledger demonstrably reads rows: it read a fully shown row in two frames running, and since then no bottom
+ * row below fully shown had held its reading for `HELD_FRAMES` frames, as only a fully shown row holds.
  */
 export class LootBrightnessLedger {
     private previous: Stack | undefined;
@@ -224,6 +288,10 @@ export class LootBrightnessLedger {
     private readonly textSampleCounts = new Uint16Array(256);
     /** The text luminance the last frame was measured with. */
     private measuredWith: number | undefined;
+    /** Whether the ledger demonstrably reads rows with that text luminance. */
+    private readsRows = false;
+    /** How many frames running the bottom row has held its reading. */
+    private held = 0;
 
     /**
      * Takes the frame the tracker is about to see as number `frame`. `detectedRows` is how many bottom rows the row
@@ -243,6 +311,7 @@ export class LootBrightnessLedger {
             // Opacities read with another text luminance cannot be compared with these.
             this.previous = undefined;
             this.measuredWith = textLuminance;
+            this.readsRows = false;
         }
         const opacities = textLuminance === undefined ? undefined : lootRowOpacities(image, profile, textLuminance);
         this.push(frame, opacities, detectedRows);
@@ -260,11 +329,21 @@ export class LootBrightnessLedger {
     /** `pushFrame` for opacities from `lootRowOpacities`, or none for a frame that could not be measured. */
     push(frame: number, opacities: readonly number[] | undefined, detectedRows: number) {
         const current = opacities && this.stack(opacities, detectedRows);
+        // The last measured frame is kept across unmeasured ones, so arrivals during them count here.
+        const previous = this.previous;
+        let proven: { low: number; high: number } | undefined;
+        let late = false;
+        if (current && previous) {
+            if (this.readsRowsIn(previous, current)) proven = arrivalRange(previous, current);
+            late = foundLate(previous, current);
+        }
+        // What the frame before proved stands only if this frame can be explained too, and the detector found every
+        // fully shown row in time. A row that arrived is still fully shown a frame later.
+        const before = this.arrivals.get(frame - 1);
+        if (before && (!proven || late)) this.arrivals.set(frame - 1, { low: 0, high: Number.POSITIVE_INFINITY });
+        else if (before && current) before.low = Math.min(before.low, current.bright);
         if (current) {
-            // The last measured frame is kept across unmeasured ones, so arrivals during them count here.
-            const range = this.previous
-                ? arrivalRange(this.previous, current)
-                : { low: 0, high: Number.POSITIVE_INFINITY };
+            const range = proven ?? { low: 0, high: Number.POSITIVE_INFINITY };
             // A row can arrive and fade out between measured frames.
             if (this.unmeasured) range.high = Number.POSITIVE_INFINITY;
             this.arrivals.set(frame, range);
@@ -272,6 +351,18 @@ export class LootBrightnessLedger {
         }
         this.unmeasured = !current;
         while (this.settled <= frame - SETTLE_DELAY_FRAMES) this.settle(this.settled++);
+    }
+
+    /**
+     * Whether the ledger demonstrably reads rows in `current`: it read a fully shown row in two frames running, and
+     * since then no bottom row below fully shown had held its reading for `HELD_FRAMES` frames.
+     */
+    private readsRowsIn(previous: Stack, current: Stack) {
+        const holds = current.rows > 0 && Math.abs(current.readings[0] - previous.readings[0]) < MINIMUM_FADE_STEP;
+        this.held = holds ? this.held + 1 : 0;
+        if (current.bright > 0 && previous.bright > 0) this.readsRows = true;
+        else if (this.held >= HELD_FRAMES) this.readsRows = false;
+        return this.readsRows;
     }
 
     /** Records that the tracker counted a new drop that first appeared in `frame`. */
@@ -295,16 +386,13 @@ export class LootBrightnessLedger {
     }
 
     private stack(opacities: readonly number[], detectedRows: number): Stack | undefined {
-        // Slots above the rows are compared too: rows fade out of sight there.
-        if (opacities.some(Number.isNaN)) return undefined;
-        const bottomFirst = [...opacities].reverse();
+        const readings = [...opacities].reverse();
+        if (readings.slice(0, detectedRows).some(Number.isNaN)) return undefined;
         let bright = 0;
-        // Scenery can be as contrasty as text, so a fully shown row must also be one the row detector found.
-        while (bright < detectedRows && bottomFirst[bright] >= BRIGHT) bright++;
+        while (bright < detectedRows && readings[bright] >= BRIGHT) bright++;
         let rows = bright;
-        // A row the detector lost for a frame is still a row, and not new when the detector finds it again.
-        while (rows < bottomFirst.length && bottomFirst[rows] >= FADING) rows++;
-        return { opacities: bottomFirst, bright, rows, detected: detectedRows };
+        while (rows < detectedRows && readings[rows] >= FADING) rows++;
+        return { readings, detected: detectedRows, bright, rows };
     }
 
     private settle(frame: number) {

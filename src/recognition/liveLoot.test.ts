@@ -1779,15 +1779,15 @@ describe("brightness ledger", () => {
         expect(await run(countedAgain(20), { correctArrivals: true })).toEqual({ events: [], firstFrames: [1, 21] });
     });
 
-    it("leaves the tracker's count alone for a row it cannot read", async () => {
-        // `packedFrame`'s row is too thin for the ledger to read. The row detector finds it, so the empty list the
-        // ledger sees does not prove that nothing arrived.
+    it("drops what the detector finds on an empty list when it does not read like a row", async () => {
+        // `packedFrame`'s row is too thin to read as text, like the carved floor the row detector took for a row.
         const frames = [
             ...countedAgain(40).slice(0, 41),
             ...repeat(20, () => packedFrame(0)),
             ...repeat(20, () => packedFrame(1)),
         ];
-        expect(await run(frames, { correctArrivals: true })).toEqual({ events: [], firstFrames: [1, 61] });
+        expect((await run(frames, {})).firstFrames).toEqual([1, 61]);
+        expect(await run(frames, { correctArrivals: true })).toEqual({ events: [], firstFrames: [1] });
     });
 
     it("leaves the tracker's count alone when rows are dimmer than the text luminance it learned", async () => {

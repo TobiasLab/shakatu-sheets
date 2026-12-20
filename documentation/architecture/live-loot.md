@@ -147,13 +147,21 @@ OCR evidence. Accepted OCR is never overridden, and automatic recoveries never t
 Normal loot at 16 FPS has a second arrival count, the brightness ledger, that reads no text. A new row appears
 fully opaque at the bottom and pushes every row up a slot, and rows fade in the order they arrived. Between two frames
 the ledger tries each number of arrivals against every row: a fully shown row stays so or starts to fade, a fading row
-fades on or out of sight at a plausible rate, rows that start fading in the same frame read alike, because only rows
-that arrived together do that, and the new rows are fully shown rows that the row detector found.
+fades on or out of sight at a plausible rate, detected rows that start fading in the same frame read alike, because
+only rows that arrived together do that, and the new rows are fully shown rows that the row detector found.
 
 Row opacity compares each column's brightest unsaturated pixel with that column's own background, so how bright the
 scenery behind a row is does not change its reading. Scenery with contrast of its own can still raise a slot, and a
 slot whose background is nearly as bright as the text cannot be measured. No lifetime is assumed: rows usually last 16
 frames at 16 FPS, but about 20 in busy bursts.
+
+Scenery can also read like text. Over dark scenery an empty slot reads under 0.4, but the pale, speckled stone floors
+of Magaia read anything up to a fully shown row, in any slot. A row has a dark panel behind its text and scenery has
+none, which the row detector tells apart and the opacity reading does not. So the ledger takes a slot for a row only
+where the row detector finds one. The detector finds a row for as long as it is fully shown: in 238,000 recorded
+frames it never missed one. It often loses a row as the row starts to fade, and may find it again later. So a slot
+without a detected row that reads fully shown is scenery, a row that was fully shown a frame earlier may be on its
+first fading frame there, and a fading row that the detector finds again is not a new one.
 
 The ledger learns what fully shown text reads from the capture. The game draws loot text in one white, but thin strokes
 do not reach it, so the reading depends on font and UI scale: 228 for the Korean font at 80% and 238 for Strong Sword
@@ -170,18 +178,44 @@ arrival shows somewhere unless the list is full, as a reading that rises or a ro
 where neither happened holds nothing that arrived, however it is read. A full list can hide an arrival behind rows that
 read alike, so there a row that should be fading and holds its reading leaves the frame unexplained.
 
+Five more rules keep scenery from passing for proof:
+
+- A reading that rose proves nothing where a slot above reads more. Rows fade in the order they arrived, so a row
+  reads no more than the row below it, give or take the 0.1 by which rows that fade alike differ. The higher reading is
+  scenery, and scenery that bright may be all the lower slot reads.
+- What the detector finds on an empty list is no arriving row when the ledger reads no row there, below 0.5. In the
+  recordings all 8 such detections were carved or speckled scenery or the last trace of a faded row. A detection that
+  reads between that and fully shown proves nothing by itself, because it may be a row the ledger misreads; the 10 in
+  the recordings were scenery or another window's text. Every row that did arrive on an empty list read as fully shown.
+- A row that may be in a slot that cannot be measured leaves the frame unproven, and so does a row the detector finds
+  in a slot that could not be measured a frame earlier.
+- What a frame proves is kept only if the next frame can be explained too, and only as far as the rows that arrived
+  are still fully shown then. Scenery that was taken for a row rarely behaves like one for two frames. A capture's last
+  frame has no next frame and is taken as it is.
+- What a frame proves is dropped when the detector finds a row a frame later in a slot that already read fully shown
+  without one. The frame was then judged with that slot taken for scenery.
+
 The learned value can still be wrong: something brighter than the text that repeats, such as saturated white, could
-outnumber the text for a while. Fully shown rows then read as fading rows that never fade, which proves nothing, so the
-ledger goes quiet instead of removing drops. Replayed with a value forced 7% and 12% too high, a Korean recording lost
-no drop and only the corrections; with the fixed value this replaced, the same recording replayed 5% darker kept 1 of
-961 drops, because every count was corrected to none.
+outnumber the text for a while. Fully shown rows then read as fading rows that never fade, and an arrival among them
+can pass for no arrival. So a frame proves something only while the ledger demonstrably reads rows. It must have read
+a fully shown row in two frames running with the current value, and since then no bottom row below fully shown may
+have held its reading for four frames, the ones in which it still read as fully shown included: a fading row falls
+every frame, so a row that holds below fully shown is fully shown, and the ledger misreads it. Until two frames with a
+fully shown row follow, the ledger goes quiet instead of removing drops. Replayed with the value forced 5% to 25% too high, a Korean recording and the Magaia recording give exactly the
+tracker's own results: no drop is lost, only the corrections. Forced 3% too high or 5% too low, the Korean recording
+gives the same results as with the learned value. With the fixed value this replaced, the same recording replayed 5%
+darker kept 1 of 961 drops, because every count was corrected to none. With every reading of the six recordings scaled
+down by 5% to 40%, as a value that much too high would read them, no frame allows fewer arrivals than the unscaled
+readings prove.
 
 The tracker's count of new rows in a frame stays within what the ledger proves. Where brightness proves more arrivals
 than the tracker counted, the extra bottom rows become new drops, such as identical drops that scrolled the list. Where
 it proves fewer, the tracker counts only that many, so a fading row is not counted again or captured as a fragment. The
 tracker settles each frame one frame later, after the ledger has seen it, so this adds no delay. Otherwise the
 tracker's count stands: where several numbers of arrivals explain a frame, such as while every slot holds a fully shown
-row, where none does, across frames it cannot measure, and until it has learned the text luminance.
+row, where none does, in frames it cannot measure, and until it has learned the text luminance and read fully shown
+rows with it. In the first frame after ones it could not measure, the ledger only makes sure that at least the
+arrivals it saw across them are counted.
 
 Builds that can record ROI samples also log where the counts still differ. A difference that lasts 12 frames becomes a
 `missed-drop` (brightness shows an arrival the tracker did not count) or a `phantom-drop` (the tracker counted a drop
@@ -200,7 +234,37 @@ On a Strong Sword recording at 2560×1440 and 100% UI scale (6 minutes, 139 coun
 counted without an arrival, both "Capture too brief" fragments confirmed in the frames, and corrections remove exactly
 those. That recording has no missed drop, and no Strong Sword recording at 80% is left to replay, so adding a missed
 drop in Strong Sword and everything at 80% are unverified. Thin strokes on coloured row backgrounds may read dimmer
-there; the ledger would then leave those rows to the tracker.
+there. Rows that all read too dim are left to the tracker; a single dim row among well-read ones is the first open case
+below.
+
+On a Korean recording at Magaia (3440×1440, 80% UI scale, 45 minutes) the tracker alone counts 2,107 drops, 9 of them
+"Capture too brief". Before the rules against scenery the ledger took the floor for rows and made that worse: three
+real drops became a "Capture too brief" entry and were counted again a few frames later, and two fading rows became
+fragments. With the rules it leaves 2,098 drops, 2 of them "Capture too brief", and each of the 19 places where it
+changes the tracker's count was confirmed in the frames: 5 missed drops are added, 6 double counts and a line of
+another window's text are removed, 5 fragments are removed, two of them plain floor with no loot on screen, and 2
+drops that were captured as a fragment and counted again are read once. The ledger proves nothing about the 2 entries
+left: a fragment the tracker makes of a fading row as an ornament passes behind it, and a drop whose row the tracker
+loses and finds again when the floor changes under it. The five earlier recordings replay to the same results.
+
+Two reviews tried the rules on cases the recordings do not contain. These stay open, each needing a coincidence that
+no recording shows:
+
+- A new row that reads clearly dimmer than the row before it, arriving in a frame where the detector loses the row it
+  pushes up, passes for the old row starting to fade, and the drop is not counted.
+- A slot without a detected row that reads fully shown is taken for scenery. A row that starts to fade in the very
+  frame another arrives, is lost by the detector and reads fully shown because of scenery behind it rules that arrival
+  out. So would a fully shown row the detector missed for two frames running; it never missed one for a single frame.
+- A real row that read below 0.5 on an empty list would be dropped as scenery.
+- Scenery that raises a fading row's reading by 0.03 or more, with nothing brighter above it, reads as an arrival when
+  the rows below fit one. A fading row whose reading scenery raised can also seem to fall too fast a frame later, which
+  rules out an arrival in that frame.
+- A drop the tracker dates in a frame that could not be measured is counted again in the next frame, where the ledger
+  demands the arrivals it saw across the gap. One frame in the recordings could not be measured.
+
+Closing the first two was tried, by treating a reading that rose in a slot without a detected row as a possible row
+and by no longer trusting the detector over a fully shown reading. That gives up two to four of the 19 confirmed
+Magaia corrections, so the rules stay as they are.
 
 ## Diagnostics and pixel lifetime
 
@@ -234,8 +298,9 @@ Reviewed recordings provide regression coverage, not complete session recall or 
 can be missed between samples; an unchanged full stack cannot prove how many identical arrivals occurred. Confident
 OCR mistakes remain possible despite consensus. Keep independent held-out recordings separate from development cases.
 
-Evidence includes 3440×1440 normal loot at both scales, Strong Sword recordings at 80%, and six minutes of Strong Sword
-normal loot at 2560×1440 and 100%. Native 1920×1080 gameplay, longer 2560×1440 and 100% Strong Sword sessions, 100%
-rare-banner calibration, and native Windows gameplay need further validation.
+Evidence includes 3440×1440 normal loot at both scales, 45 minutes of it over the pale stone floors of Magaia, Strong
+Sword recordings at 80%, and six minutes of Strong Sword normal loot at 2560×1440 and 100%. Native 1920×1080 gameplay,
+longer 2560×1440 and 100% Strong Sword sessions, 100% rare-banner calibration, and native Windows gameplay need further
+validation.
 Synthetic geometry tests, cross-compilation, and offline replay do not establish live throughput or gameplay impact.
 Use the [performance protocol](../development/performance.md) for those measurements.
