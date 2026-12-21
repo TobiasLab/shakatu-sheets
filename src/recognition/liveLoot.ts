@@ -308,23 +308,34 @@ function validateProfile(profile: LootDetectionProfile) {
 }
 
 function rowScore(frame: LootRoiFrame, centerY: number, rowThreshold: number, scale: number) {
+    const { width, pixels } = frame;
+    const stride = width * 4;
     const halfBand = Math.round(6 * scale);
     const edge = Math.round(2 * scale);
     let score = 0;
     let textScore = 0;
+    let outlined = 0;
     let surrounding = 0;
     let surroundingRows = 0;
-    const left = normalLootColumn(frame.width, 0.22);
-    const right = normalLootColumn(frame.width, 0.96);
-    const textLeft = normalLootColumn(frame.width, 0.27);
-    const textRight = normalLootColumn(frame.width, 0.58);
+    const left = normalLootColumn(width, 0.22);
+    const right = normalLootColumn(width, 0.96);
+    const textLeft = normalLootColumn(width, 0.27);
+    const textRight = normalLootColumn(width, 0.58);
     for (let y = centerY - halfBand; y <= centerY + halfBand; y += 1) {
         for (let x = left; x < right; x += 1) {
-            if (!isGlyphPixel(frame.pixels, frame.width, (y * frame.width + x) * 4, false, scale)) continue;
+            const offset = y * stride + x * 4;
+            if (!isGlyphPixel(pixels, width, offset, false, scale)) continue;
             score += 1;
-            if (x >= textLeft && x < textRight) {
-                if (isGlyphPixel(frame.pixels, frame.width, (y * frame.width + x) * 4, true, scale)) textScore += 1;
-            }
+            if (x < textLeft || x >= textRight || !isGlyphPixel(pixels, width, offset, true, scale)) continue;
+            textScore += 1;
+            // The dark outline touches the lettering. Speckled stone can pass the wider glyph test.
+            const darkest = Math.min(
+                luminance(pixels, offset - 4),
+                luminance(pixels, offset + 4),
+                luminance(pixels, offset - stride),
+                luminance(pixels, offset + stride),
+            );
+            if (luminance(pixels, offset) - darkest >= 100) outlined += 1;
         }
     }
     for (const delta of [-9, -8, 8, 9]) {
@@ -332,14 +343,14 @@ function rowScore(frame: LootRoiFrame, centerY: number, rowThreshold: number, sc
         if (y < edge || y >= frame.height - edge) continue;
         surroundingRows += 1;
         for (let x = textLeft; x < textRight; x += 1) {
-            if (isGlyphPixel(frame.pixels, frame.width, (y * frame.width + x) * 4, true, scale)) surrounding += 1;
+            if (isGlyphPixel(pixels, width, y * stride + x * 4, true, scale)) surrounding += 1;
         }
     }
     // Compare the start of the text with its margins, away from the icon and exposed scenery.
-    return textScore >= Math.max(1, rowThreshold / 4) &&
-        textScore * surroundingRows >= surrounding * (2 * halfBand + 1) * 1.5
-        ? score
-        : 0;
+    const hasText =
+        textScore >= Math.max(1, rowThreshold / 4) &&
+        textScore * surroundingRows >= surrounding * (2 * halfBand + 1) * 1.5;
+    return { score: hasText ? score : 0, surrounding, outlined };
 }
 
 function rowFingerprint(frame: LootRoiFrame, centerY: number, scale: number, font: LootFont): LootFingerprint {
@@ -380,7 +391,8 @@ export function analyzeLootRoiFrame(
     frame: LootRoiFrame,
     profile: LootDetectionProfile,
     font: LootFont = "korean",
-): LootDetectedRows<LootFingerprint> {
+    recentInterference = false,
+): LootDetectedRows<LootFingerprint> & { interference: boolean } {
     validateProfile(profile);
     if (frame.width !== profile.width || frame.height !== profile.height) {
         throw new Error(`Loot ROI must be ${profile.width}x${profile.height} pixels.`);
@@ -390,7 +402,7 @@ export function analyzeLootRoiFrame(
     }
 
     const scale = profile.pixelScale ?? 1;
-    const scores = Array.from({ length: profile.maxRows }, (_, slot) =>
+    const bands = Array.from({ length: profile.maxRows }, (_, slot) =>
         rowScore(
             frame,
             profile.bottomCenter - (profile.maxRows - slot - 1) * profile.spacing,
@@ -398,9 +410,15 @@ export function analyzeLootRoiFrame(
             scale,
         ),
     );
-    const detected = scores.map((score) => score >= profile.rowThreshold);
+    // Project the four blank lines per slot onto the text bands. Two rows' worth of glyphs
+    // outside the text is evidence that the background itself can pass the detector.
+    const marginPixels = bands.reduce((sum, band) => sum + band.surrounding, 0);
+    const bandHeight = 2 * Math.round(6 * scale) + 1;
+    const interference = marginPixels * bandHeight >= 4 * 2 * profile.rowThreshold;
+    const minimumOutline = interference || recentInterference ? (profile.rowThreshold * 3) / 8 : 0;
+    const scores = bands.map(({ score, outlined }) => (outlined >= minimumOutline ? score : 0));
     let count = 0;
-    for (let slot = profile.maxRows - 1; slot >= 0 && detected[slot]; slot -= 1) count += 1;
+    for (let slot = profile.maxRows - 1; slot >= 0 && scores[slot] >= profile.rowThreshold; slot -= 1) count += 1;
     const fingerprints = Array.from({ length: count }, (_, index) =>
         rowFingerprint(frame, profile.bottomCenter - (count - index - 1) * profile.spacing, scale, font),
     );
@@ -418,6 +436,7 @@ export function analyzeLootRoiFrame(
     }
 
     return {
+        interference,
         appearances: count > 0 ? lootRowAppearances(frame, profile) : undefined,
         count,
         strength: scores.slice(profile.maxRows - count).reduce((total, score) => total + score, 0),
@@ -615,8 +634,15 @@ export class LiveLootCoordinator {
         this.maxPendingResults = maxPendingResults;
         this.now = options.now ?? (() => performance.now());
         this.maximumRetainedFrames = retainedFrameCount;
+        let interferenceFrames = 0;
         this.analyzeFrame =
-            options.analyzeFrame ?? ((frame) => analyzeLootRoiFrame(frame, options.profile, options.font));
+            options.analyzeFrame ??
+            ((frame) => {
+                const rows = analyzeLootRoiFrame(frame, options.profile, options.font, interferenceFrames > 0);
+                if (rows.interference) interferenceFrames = 5 * 60 * sampleFps;
+                else if (interferenceFrames > 0) interferenceFrames -= 1;
+                return rows;
+            });
         this.ocrSelection = {
             frameCount: ocrFrameCount,
             frameStep,

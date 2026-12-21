@@ -158,9 +158,9 @@ function projectionBirthCount<TFingerprint>(
     const above = current.count - 2;
     const repeated =
         above >= 0 &&
-        distance(previous.fingerprint, previous.fingerprints[above]) <= 0.02 &&
-        distance(previous.fingerprint, current.fingerprints[above]) <= 0.02 &&
-        distance(previous.fingerprint, current.fingerprint) <= 0.02;
+        distance(previous.fingerprint, previous.fingerprints[above]) <= 0.05 &&
+        distance(previous.fingerprint, current.fingerprints[above]) <= 0.05 &&
+        distance(previous.fingerprint, current.fingerprint) <= 0.05;
     const brightened = strengthChange >= rowThreshold * 2 && !repeated;
     if (
         next?.count === current.count &&

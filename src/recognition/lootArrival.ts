@@ -199,7 +199,7 @@ export function identicalRowScrolled<T>(
     const before = previous.appearances;
     const now = current.appearances;
     const after = next?.appearances;
-    if (!before || !now || !after || current.count === 0 || current.count > previous.count || before.length < 2)
+    if (!before || !now || !after || current.count < 2 || current.count > previous.count || before.length < 2)
         return false;
     const bottom = before.length - 1;
     const full = Math.max(...before.map((row) => row.visibility), ...now.map((row) => row.visibility));
@@ -224,7 +224,10 @@ export function lootRowsFaded<T>(previous: LootDetectedRows<T>, current: LootDet
     const first = before.length - previous.count;
     const retained = before.length - current.count;
     return (
-        before.slice(first, retained).every((row, index) => now[first + index].visibility < row.visibility * 0.85) &&
+        before.slice(first, retained).every((row, index) => {
+            const visibility = now[first + index].visibility;
+            return visibility < row.visibility * 0.85 || row.visibility - visibility >= 26;
+        }) &&
         before.slice(retained).every((row, index) => {
             const survivor = now[retained + index];
             return survivor.visibility <= row.visibility * 1.1 && appearanceDistance(row, survivor) <= 0.02;
