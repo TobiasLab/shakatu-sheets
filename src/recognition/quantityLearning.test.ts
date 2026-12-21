@@ -235,6 +235,16 @@ describe("automatic unresolved quantity recovery", () => {
             suggestUnresolvedQuantity([frame(0), frame(1), frame(2, 9)], readings, ["Black Stone"], profile, reader),
         ).toBeUndefined();
     });
+    it("requires an exact name and separate quantity marker to establish an unlearned item", () => {
+        for (const text of ["Black St0ne x 6", "Black Stonex6"]) {
+            const uncertain = frames.map(() => [text, text, text]);
+            expect(suggestUnresolvedQuantity(frames, uncertain, ["Black Stone"], profile, reader)).toEqual({
+                quantity: 6,
+                itemName: null,
+                automatic: false,
+            });
+        }
+    });
     it("never automatically ignores numeric conflicts, unknown items, or conflicting item passes", () => {
         for (const changed of ["Black Stone x 9", "Unknown item x &", "Caphras Stone x ?"]) {
             const conflict = [readings[0], readings[1], [changed, changed, changed]];
@@ -435,8 +445,18 @@ describe("learned item names", () => {
             ),
         ).toEqual({ quantity: null, itemName: "Black Stone", automatic: false });
     });
+    it("keeps learned suggestions manual when a frame reads a different item", () => {
+        for (const text of ["Caphras Stonex6", "Caphras St0ne x 6"]) {
+            const readings = ["Black Stone x 6", text, "Black Stone x 6"].map((line) => [line, line, line]);
+            expect(suggestUnresolvedQuantity(frames, readings, dictionary, profile, namedModel())).toEqual({
+                quantity: 6,
+                itemName: "Black Stone",
+                automatic: false,
+            });
+        }
+    });
     it("vetoes conflicting OCR, ambiguous item images and missing frame matches", () => {
-        for (const text of ["Caphras Stone x &", "Unreadable x 9"]) {
+        for (const text of ["Caphras Stone x &", "Caphras Stonex6", "Unreadable x 9"]) {
             const readings = [["Unreadable x &"], ["Unreadable x &"], ["Unreadable x &", "Unreadable x &", text]];
             expect(suggestUnresolvedQuantity(frames, readings, dictionary, profile, namedModel())?.automatic).toBe(
                 false,
@@ -476,6 +496,7 @@ describe("learned item names", () => {
         const readings = frames.map(() => ["Unreadable x &", "Unreadable x &", "Unreadable x &"]);
         for (const pass of [
             { region: "line" as const, text: "Caphras Stone x &" },
+            { region: "line" as const, text: "Caphras St0ne x 6" },
             { region: "line" as const, text: "Unreadable x 9" },
             { region: "quantity" as const, text: "9" },
         ]) {

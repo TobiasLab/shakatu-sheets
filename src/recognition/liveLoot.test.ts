@@ -2036,6 +2036,27 @@ it.each([false, true])("uses learned recovery only for unresolved results (accep
     if (!accepted) expect(results[0]).toHaveProperty("learnedQuantity", true);
 });
 
+it("keeps conflicting readings for review even when learning suggests automatic recovery", async () => {
+    const results: LiveLootRecognitionResult[] = [];
+    const coordinator = new LiveLootCoordinator({
+        profile: streamingProfile,
+        dictionary: ["Black Stone", "Caphras Stone"],
+        readText: async () => [["Black Stone x 6"], ["Caphras Stonex6"], ["Black Stone x 6"]],
+        suggestQuantity: () => ({ quantity: 6, itemName: "Black Stone", automatic: true }),
+        onResult: (result) => results.push(result),
+    });
+    pushRowSequence(coordinator, [0, 1, 1, 1, 1, 0, 0]);
+    await coordinator.finish();
+    expect(results).toMatchObject([
+        {
+            status: "withheld",
+            reason: "consensus-withheld",
+            capture: { originalText: "Black Stone x 6" },
+            quantitySuggestion: { quantity: 6, itemName: "Black Stone", automatic: false },
+        },
+    ]);
+});
+
 it("retains the original capture and readings when learned recovery needs confirmation", async () => {
     const results: LiveLootRecognitionResult[] = [];
     const coordinator = new LiveLootCoordinator({

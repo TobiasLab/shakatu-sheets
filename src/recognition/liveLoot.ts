@@ -1075,10 +1075,13 @@ export class LiveLootCoordinator {
                                     reason: analysis.reason,
                                 };
                         if (result.status === "withheld" && this.options.suggestQuantity) {
-                            const suggestion = this.options.suggestQuantity(
+                            let suggestion = this.options.suggestQuantity(
                                 delivery.frames.slice(0, rawReadings.length),
                                 rawReadings,
                             );
+                            if (analysis.conflicting && suggestion?.automatic) {
+                                suggestion = { ...suggestion, automatic: false };
+                            }
                             result.quantitySuggestion = suggestion;
                             if (suggestion?.automatic && suggestion.itemName && suggestion.quantity !== null) {
                                 result = {

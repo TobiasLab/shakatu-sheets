@@ -77,12 +77,15 @@ independent real-game accuracy. The stored `validation` flag of migration 1 is n
 reserved examples in a newer library, so they suggest but never recover automatically.
 
 The coordinator consults learning only after ordinary OCR and supplementary-frame consensus fail. Automatic recovery needs
-at least three frames, agreement for both item and quantity, and no conflicting parsed number or exact dictionary item in
-any consensus reading or raw OCR pass, including minority readings and earlier passes discarded by OCR refinement. A learned field must be eligible and agree in every selected frame.
-When no learned match exists for a field, a strict per-frame majority of OCR readings may establish that field: exact
-normalized dictionary item names before an explicit `x`, or parsed positive quantities. At least one field must have a
-learned match. This permits learned item recovery with a clear OCR number, learned numbers with a clear OCR item, or both
-learned fields together. Missing/ambiguous evidence and excluded dictionary items cannot be automatically recorded.
+at least three frames and agreement for both item and quantity. A different parsed number or item keeps the suggestion
+in manual review. This check covers minority readings and raw passes discarded by OCR refinement. It checks both exact
+names before a separate `x` and names the ordinary OCR parser can identify despite a misspelling or a joined `x`.
+
+A learned field must be eligible and agree in every selected frame. When no learned match exists for a field, a strict
+per-frame majority of OCR readings may establish it. This requires an exact normalized dictionary name followed by a
+space and an explicit `x`, or a parsed positive quantity. At least one field must have a learned match. This permits
+learned item recovery with a clear OCR number, learned numbers with a clear OCR item, or both learned fields together.
+Missing or ambiguous evidence and excluded dictionary items cannot be automatically recorded.
 Accepted OCR is never overridden. OCR failures and insufficient-observation captures remain manual review only.
 
 Automatic recovery uses the existing event insertion/retry path and is labeled self-improvement in announcements. The

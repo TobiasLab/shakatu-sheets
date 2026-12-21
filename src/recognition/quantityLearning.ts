@@ -7,7 +7,7 @@ import type {
 } from "./liveLoot";
 import type { LiveLootReviewEntry } from "./liveLootReview";
 import type { LootFont } from "./lootFont";
-import { parseLootQuantity } from "./lootReadings";
+import { normalizeItem, parseLootItem, parseLootQuantity } from "./lootReadings";
 
 export type LearningProfile = {
     font: LootFont;
@@ -358,8 +358,8 @@ export function prepareQuantityLearning(state: Omit<QuantityLearning, "unreadabl
 function clearItem(text: string, dictionary: readonly string[]) {
     const name = text.match(/^(.*?)\s+x\s*\S*\s*$/i)?.[1];
     if (!name) return undefined;
-    const normalize = (value: string) => value.toLowerCase().replace(/[^a-z0-9]/g, "");
-    const matches = dictionary.filter((item) => normalize(item) === normalize(name));
+    const normalized = normalizeItem(name);
+    const matches = dictionary.filter((item) => normalizeItem(item) === normalized);
     return matches.length === 1 ? matches[0] : undefined;
 }
 
@@ -413,10 +413,10 @@ export function suggestUnresolvedQuantity(
     ];
     const conflict = allReadings.some((text) => {
         const number = parseLootQuantity(text);
-        const item = clearItem(text, dictionary);
+        const item = clearItem(text, dictionary) ?? parseLootItem(text, dictionary);
         return (
             (number !== null && quantity !== null && number !== quantity) ||
-            (item !== undefined && itemName !== null && item !== itemName)
+            (item !== null && itemName !== null && item !== itemName)
         );
     });
     const automatic =
