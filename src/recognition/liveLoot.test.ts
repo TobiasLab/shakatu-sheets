@@ -1372,6 +1372,30 @@ describe("notification evidence regressions", () => {
         expect(tracks[2].observations.map(({ slot }) => slot)).toEqual([3, 2, 2]);
     });
 
+    it("requires a lone new row to keep its name or its fingerprint for a second frame", () => {
+        const name = { contrast: new Uint16Array([100, 0]), visibility: 183 };
+        const other = { contrast: new Uint16Array([0, 100]), visibility: 192 };
+        const first = { ...row([1]), appearances: [name] };
+        const changed = { ...row([1.3]), appearances: [other] };
+        expect(rowBirthCount(row([]), first, changed, 100, distance)).toBe(0);
+        expect(rowBirthCount(row([]), first, { ...changed, appearances: [name] }, 100, distance)).toBe(1);
+        expect(rowBirthCount(row([]), first, { ...first, appearances: [other] }, 100, distance)).toBe(1);
+        expect(rowBirthCount(row([]), first, row([1, 1.3]), 100, distance)).toBe(1);
+    });
+
+    it("does not count brighter scenery behind repeated rows as another copy", () => {
+        const previous = row([1, 1, 1], [555, 758, 802]);
+        const ornament = row([1.3, 1.01, 1], [834, 886, 796]);
+        const fading = row([1, 1], [647, 703]);
+        expect(rowBirthCount(previous, ornament, fading, 196, distance)).toBe(0);
+
+        const full = row([1, 1, 1, 1, 1]);
+        const brighter = row([1, 1, 1, 1, 1], [748, 827, 776, 927, 1014]);
+        expect(rowBirthCount(full, brighter, brighter, 196, distance)).toBe(0);
+        const newItem = row([1, 1, 1, 1, 2], [748, 827, 776, 927, 1014]);
+        expect(rowBirthCount(full, newItem, newItem, 196, distance)).toBe(1);
+    });
+
     it("does not count a confirmed shift again when the stationary stack brightens", () => {
         const previous = row([0, 1, 2], [443, 751, 1077]);
         const shifted = row([1, 2, 1], [711, 759, 594]);

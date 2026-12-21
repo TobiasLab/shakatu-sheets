@@ -488,6 +488,17 @@ describe("loot brightness ledger", () => {
         ).toEqual({ low: 0, high: 1 });
     });
 
+    it("checks that a displaced row could still be fading when the floor moves away", () => {
+        const shown: [number[], number] = [[1.18, 1.16, 1.14, 0.81, 0.98], 1];
+        const floor: [number[], number] = [[1.16, 1.16, 0.96, 0.75, 0.98], 1];
+        const next = (above: number): [number[], number] => [[0.62, 0.08, 0.08, above, 0.97], 1];
+        const ambiguous = { low: 0, high: 1 };
+        expect(proven([shown, floor])).toEqual(ambiguous);
+        expect(proven([shown, floor, next(0.11)], 1)).toEqual({ low: 0, high: 0 });
+        expect(proven([shown, floor, next(0.25)], 1)).toEqual(ambiguous);
+        expect(proven([shown, floor, next(Number.NaN)], 1)).toEqual(nothing);
+    });
+
     it("lets a row start fading where the detector no longer finds it", () => {
         // Recorded: a drop arrives as the oldest row starts to fade, and the detector stops finding that row.
         expect(

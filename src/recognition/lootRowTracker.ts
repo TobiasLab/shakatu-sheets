@@ -10,6 +10,7 @@ import {
     fadeWithoutArrival,
     fadingLootArrivals,
     identicalRowScrolled,
+    loneLootRowChanged,
     lootRowRefreshed,
     lootRowsFaded,
     stationaryRowsBrightened,
@@ -90,7 +91,14 @@ function projectionBirthCount<TFingerprint>(
 
     function confirmedBirthCount(birthCount: number) {
         if (birthCount === 0 || !next || next.count < birthCount) return 0;
-        if (additions > 0 && next.count >= current.count) return birthCount;
+        // Two unrelated patches of scenery can each pass for a row. Require a fingerprint match
+        // if the name of a lone new row changes before the next frame.
+        if (
+            additions > 0 &&
+            next.count >= current.count &&
+            !loneLootRowChanged(current, next, maximumContinuityDistance)
+        )
+            return birthCount;
         const maximumRetained = Math.min(current.count, next.count);
         for (let retained = maximumRetained; retained >= birthCount; retained -= 1) {
             const candidateDistance = alignmentDistance(current, next, retained);
@@ -145,16 +153,24 @@ function projectionBirthCount<TFingerprint>(
     if (current.count !== previous.count) return 0;
 
     const shifted = stackShifted(previous.fingerprints, current.fingerprints, distance);
+    // A brighter background can raise the whole stack's score. When the bottom two rows keep
+    // showing the same text, a scroll needs evidence other than the number of bright pixels.
+    const above = current.count - 2;
+    const repeated =
+        above >= 0 &&
+        distance(previous.fingerprint, previous.fingerprints[above]) <= 0.02 &&
+        distance(previous.fingerprint, current.fingerprints[above]) <= 0.02 &&
+        distance(previous.fingerprint, current.fingerprint) <= 0.02;
+    const brightened = strengthChange >= rowThreshold * 2 && !repeated;
     if (
         next?.count === current.count &&
         distance(next.fingerprint, previous.fingerprint) < maximumContinuityDistance &&
         !shifted &&
         !stackShifted(current.fingerprints, next.fingerprints, distance) &&
-        strengthChange < rowThreshold * 2
+        !brightened
     )
         return 0;
-    const replacementEvidence =
-        distance(current.fingerprint, previous.fingerprint) >= 0.1 || shifted || strengthChange >= rowThreshold * 2;
+    const replacementEvidence = distance(current.fingerprint, previous.fingerprint) >= 0.1 || shifted || brightened;
     // A different, shorter item can lower total brightness while older rows fade. A large identity change still
     // needs the normal lookahead confirmation; brightness loss alone must not veto that new drop.
     const strongIdentityChange = distance(current.fingerprint, previous.fingerprint) >= 0.3;
