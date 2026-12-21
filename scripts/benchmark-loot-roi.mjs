@@ -27,6 +27,7 @@ const { values } = parseArgs({
     args,
     options: {
         validation: { type: "boolean" },
+        "cold-cases": { type: "boolean" },
         ocr: { type: "boolean" },
         output: { type: "string" },
         annotations: { type: "string" },
@@ -47,7 +48,7 @@ if (![1, 2].includes(sampleStep) || !Number.isInteger(sampleOffset) || sampleOff
     throw new Error("Sampling requires --sample-step 1 or 2 and an offset smaller than the step.");
 if (!root)
     throw new Error(
-        "Usage: npm run benchmark:loot:roi -- <live-loot directory> [--validation] [--ocr] [--annotations labels.json] [--output report.json] [--trace readings.jsonl] [--learning learning.json] [--ledger ledger.json] [--ignore item-name]... [--sample-step 1|2] [--sample-offset 0|1]",
+        "Usage: npm run benchmark:loot:roi -- <live-loot directory> [--validation] [--ocr] [--cold-cases] [--annotations labels.json] [--output report.json] [--trace readings.jsonl] [--learning learning.json] [--ledger ledger.json] [--ignore item-name]... [--sample-step 1|2] [--sample-offset 0|1]",
     );
 if (values.learning && !useOcr) throw new Error("--learning needs --ocr: recognized readings are its labels.");
 const reportPaths = [values.output, values.trace, values.learning, values.ledger].filter(Boolean);
@@ -165,10 +166,25 @@ try {
         const rareIds = await batchIds(join(directory, "rare"));
         if (normalIds.length !== rareIds.length || normalIds.some((id, index) => id !== rareIds[index]))
             throw new Error(`${run.id}: normal/rare batches do not match.`);
-        const replayIds = normalIds.filter((_, index) => index % sampleStep === sampleOffset);
-        if (!replayIds.length) throw new Error(`${run.id}: no frames at the selected sampling offset.`);
+        const normalCases = [...cases.filter((test) => test.run === run.id), ...(run.normalCases ?? [])];
+        const replays = values["cold-cases"]
+            ? normalCases.map((coldCase) => ({ kind: "normal", coldCase }))
+            : [{ kind: "normal" }, { kind: "rare" }];
         const sampleFps = manifest.targetFps === 16 && sampleStep === 1 ? 16 : 8;
-        for (const kind of ["normal", "rare"]) {
+        for (const { kind, coldCase } of replays) {
+            // Start each case with a fresh coordinator. Allow time to establish the prior stack and finish OCR.
+            if (coldCase && (coldCase.firstBatchId < normalIds[0] || coldCase.lastBatchId > normalIds.at(-1)))
+                throw new Error(`${coldCase.id}: case falls outside the recording.`);
+            const padding = 2 * manifest.targetFps;
+            const range = coldCase && {
+                firstBatchId: coldCase.firstBatchId - padding,
+                lastBatchId: coldCase.lastBatchId + padding,
+            };
+            const start = range ? Math.max(0, range.firstBatchId - normalIds[0]) : 0;
+            const sourceIds = range ? normalIds.slice(start, range.lastBatchId - normalIds[0] + 1) : normalIds;
+            const replayIds = sourceIds.filter((_, index) => (start + index) % sampleStep === sampleOffset);
+            if (!replayIds.length) throw new Error(`${run.id}: no frames at the selected sampling offset.`);
+            const runInfo = { run: run.id, ...(coldCase && { coldCase: coldCase.id }) };
             const profile = kind === "normal" ? artifact.profile : rareLootDetectionProfile(rareGeometry);
             const crop = manifest[`${kind}Crop`]?.pixels;
             if (crop?.width !== profile.width || crop?.height !== profile.height)
@@ -265,7 +281,7 @@ try {
                         await appendFile(
                             values.trace,
                             `${JSON.stringify({
-                                run: run.id,
+                                ...runInfo,
                                 kind,
                                 eventId: frames[0]?.eventId,
                                 frames: frames.map((frame, index) => ({
@@ -302,12 +318,13 @@ try {
                 },
             });
             try {
-                let sourceIndex = 0;
+                let sourceIndex = start;
                 for await (const frame of decodeRoiFrames(
                     join(directory, kind),
                     profile.width,
                     profile.height,
-                    normalIds.length,
+                    sourceIds.length,
+                    range,
                 )) {
                     if (sourceIndex++ % sampleStep !== sampleOffset) continue;
                     coordinator.pushFrame(frame);
@@ -317,7 +334,8 @@ try {
             } finally {
                 coordinator.stop();
             }
-            const expectedDigest = useOcr && sampleStep === 1 ? run.expectedResultsSha256?.[kind] : undefined;
+            const expectedDigest =
+                !coldCase && useOcr && sampleStep === 1 ? run.expectedResultsSha256?.[kind] : undefined;
             const matchesBaseline =
                 expectedDigest === undefined
                     ? undefined
@@ -325,11 +343,11 @@ try {
             if (matchesBaseline === false) failed = true;
             const summary = {
                 ...(matchesBaseline === undefined ? {} : { matchesBaseline }),
-                run: run.id,
+                ...runInfo,
                 font,
                 kind,
                 frames: replayIds.length,
-                sourceFrames: normalIds.length,
+                sourceFrames: sourceIds.length,
                 sampleStep,
                 sampleOffset,
                 candidates: results.length,
@@ -343,12 +361,12 @@ try {
                           ignored: results.filter((result) => result.status === "ignored").length,
                       }
                     : {}),
-                reviewed: run[`${kind}Reviewed`] === true,
+                reviewed: !coldCase && run[`${kind}Reviewed`] === true,
             };
             if (summary.reviewed) summary.comparison = compare(run[`${kind}Events`], results, useOcr);
             const reviewedCases =
                 kind === "normal"
-                    ? [...cases.filter((test) => test.run === run.id), ...(run.normalCases ?? [])].map((test) => ({
+                    ? (coldCase ? [coldCase] : normalCases).map((test) => ({
                           id: test.id,
                           ...compare(
                               test.events,
@@ -367,7 +385,7 @@ try {
             }
             console.log(JSON.stringify({ ...summary, reviewedCases }));
             if (learning) {
-                const learned = { run: run.id, font, ...learning.report() };
+                const learned = { ...runInfo, font, ...learning.report() };
                 if (learned.automatic.wrong) failed = true;
                 console.log(JSON.stringify({ learning: { ...learned, unresolved: learned.unresolved.length } }));
                 learningReport.runs.push(learned);
@@ -376,7 +394,7 @@ try {
                 const count = (wanted) =>
                     ledgerEvents.reduce((total, event) => total + (event.kind === wanted ? event.count : 0), 0);
                 // The coordinator only audits 16 FPS input, so an 8 FPS replay has nothing to report.
-                const audit = { run: run.id, font, audited: sampleFps === 16, results: results.length };
+                const audit = { ...runInfo, font, audited: sampleFps === 16, results: results.length };
                 console.log(
                     JSON.stringify({ ledger: { ...audit, missed: count("missed"), phantom: count("phantom") } }),
                 );
@@ -385,7 +403,10 @@ try {
             report.runs.push({ ...summary, reviewedCases, results });
         }
     }
-    if (!report.runs.length) throw new Error(`No ${split} runs.`);
+    if (!report.runs.length)
+        throw new Error(
+            values["cold-cases"] ? `No reviewed normal loot cases in the ${split} split.` : `No ${split} runs.`,
+        );
     if (output) await writeFile(resolve(output), `${JSON.stringify(report, null, 2)}\n`, { flag: "wx" });
     if (values.learning)
         await writeFile(resolve(values.learning), `${JSON.stringify(learningReport, null, 2)}\n`, { flag: "wx" });

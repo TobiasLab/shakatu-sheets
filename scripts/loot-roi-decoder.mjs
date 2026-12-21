@@ -11,7 +11,7 @@ export async function minuteFolders(directory) {
         .sort((left, right) => Number(left.slice(7)) - Number(right.slice(7)));
 }
 
-export async function* decodeRoiFrames(directory, width, height, expectedCount) {
+export async function* decodeRoiFrames(directory, width, height, expectedCount, range) {
     const child = spawn(
         "ffmpeg",
         [
@@ -47,6 +47,10 @@ export async function* decodeRoiFrames(directory, width, height, expectedCount) 
         for (const minute of await minuteFolders(directory)) {
             const folder = join(directory, minute);
             for (const name of (await readdir(folder)).filter((name) => /^frame-\d+\.png$/.test(name)).sort()) {
+                if (range) {
+                    const id = Number(name.slice(6, -4));
+                    if (id < range.firstBatchId || id > range.lastBatchId) continue;
+                }
                 yield* createReadStream(join(folder, name));
             }
         }

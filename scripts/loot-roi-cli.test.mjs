@@ -126,6 +126,19 @@ test.skipIf(!ffmpegAvailable).each([
                 }),
                 expect.objectContaining({ run: id, kind: "rare", frames: 1, candidates: 0, ocrJobs: 0 }),
             ]);
+            if (compact && targetFps === 16) {
+                labels.runs[0].expectedResultsSha256 = { normal: "full-run-only" };
+                await writeFile(labelsPath, JSON.stringify(labels));
+                const cold = await exec(process.execPath, [...args, "--ocr", "--cold-cases"]);
+                const result = JSON.parse(cold.stdout);
+                expect(result).toMatchObject({
+                    kind: "normal",
+                    coldCase: "empty-crop",
+                    reviewedCases: [{ id: "empty-crop", expected: 0, correct: 0 }],
+                });
+                expect(result).not.toHaveProperty("matchesBaseline");
+                delete labels.runs[0].expectedResultsSha256;
+            }
             if (width === 3440 && uiScalePercent === 80 && !externalLabels) {
                 for (const kind of ["normal", "rare"]) {
                     const folder = join(root, id, kind, "minute-000");

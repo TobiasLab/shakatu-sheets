@@ -56,7 +56,9 @@ export async function runLootE2eBenchmark({ manifestPath, profileOutput, develop
         rowThreshold: geometry.threshold,
     };
     for (const sequence of prepared) {
-        sequence.rows = sequence.frames.map((pixels) => analyzeLootRoiFrame({ width, height, pixels }, profile));
+        sequence.rows = sequence.frames.map((pixels) =>
+            analyzeLootRoiFrame({ width, height, pixels }, profile, undefined, false, manifest.sampleFps),
+        );
         sequence.tracks = trackRowEvents(sequence.rows, geometry.threshold, lootFingerprintDistance).filter(
             (track) => !track.baseline,
         );

@@ -49,7 +49,7 @@ async function source(runId) {
             files.set(batchId, join(folder, "normal", minute, name));
         }
     }
-    const run = { profile, files };
+    const run = { profile, files, sampleFps: manifest.targetFps ?? artifact.capture.sampleFps };
     runs.set(runId, run);
     return run;
 }
@@ -64,7 +64,7 @@ async function readRow(run, label, bounds) {
         { encoding: "buffer", maxBuffer: width * height * 4 + 1024 },
     );
     const frame = { width, height, pixels: new Uint8ClampedArray(stdout) };
-    const rows = analyzeLootRoiFrame(frame, run.profile);
+    const rows = analyzeLootRoiFrame(frame, run.profile, undefined, false, run.sampleFps);
     const observation = rows.observations.find((row) => row.centerY === label.centerY);
     const glyphs = bounds
         ? preprocessLootOcrFrame(

@@ -164,6 +164,26 @@ simultaneous identical drops, three consecutive drops, camera movement, and arri
 contain batch IDs and expected items, not captured pixels. They are development regression cases, not an independent
 accuracy estimate. Original PNGs and generated reports remain outside tracked source.
 
+### Starting recognition partway through a recording
+
+Run the normal loot cases a second time with a fresh coordinator for each reviewed interval.
+
+```sh
+npm run benchmark:loot:roi -- /path/to/dev-samples/live-loot --ocr --cold-cases --output /tmp/loot-cold.json
+```
+
+This checks behavior before the detector has learned the surroundings or calibrated text brightness. Each replay
+includes up to two seconds before the interval to establish the preceding stack and two seconds after it to
+finish reading the drops. Only the labeled interval is scored. The report identifies it by `coldCase` and
+retains the recording's batch IDs. Full-session labels, digests and rare banners apply to the ordinary replay.
+Run both modes because the same frames can yield different results after several minutes of recognition.
+
+The tracker and end-to-end benchmarks use the generated manifest's `sampleFps` for row detection.
+The identity benchmark uses the recording's `targetFps` and falls back to the calibrated profile rate
+for older manifests. The detector allows more time for an upper row to fade at 8 FPS. To check both
+sampling offsets on a 16 FPS recording, run the ROI benchmark with `--sample-step 2` and each of
+`--sample-offset 0` and `--sample-offset 1`.
+
 ### Brightness ledger audit
 
 Add `--ledger /path/to/ledger.json` to list where the [brightness ledger](../architecture/live-loot.md#brightness-ledger)
