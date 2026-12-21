@@ -1973,7 +1973,7 @@ export function useLiveLootCapture({
               : "Waiting for at least two stacked loot notifications. Drag the 800 x 600 auto-search area to recenter the search if needed."
           : `Drag the green ${activeRegionKind === "normal" ? "loot stack" : "rare loot"} box, or click the preview to place it. Use the arrows for one-pixel adjustments. ${
                 activeRegionKind === "normal"
-                    ? "Each green horizontal line should run through the center of a visible item name."
+                    ? "Center the bottom green line on the lowest item name. The upper lines may be slightly off."
                     : "The green horizontal line should run through the center of the rare item name. Rare recognition is provisional."
             } ${placementConfirmationInstruction}`;
 

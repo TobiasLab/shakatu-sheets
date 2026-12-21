@@ -37,6 +37,17 @@ function rows(count: number, visibility: number[], absent: number[] = []): LootD
 const distance = (left = 0, right = 0) => Math.abs(left - right);
 
 describe("fading loot arrivals", () => {
+    it("allows an actual scroll when the bottom changes below faint text", () => {
+        const before = rows(1, [30, 30, 30, 171, 227]);
+        const faint = rows(2, [30, 30, 30, 149, 227]);
+        expect(rowBirthCount(before, faint, faint, 196, distance)).toBe(0);
+
+        const changed = { ...faint, fingerprint: 2, fingerprints: [1, 2] };
+        expect(rowBirthCount(before, changed, changed, 196, distance)).toBe(1);
+        const brighter = rows(2, [30, 30, 30, 227, 227]);
+        expect(rowBirthCount(before, brighter, brighter, 196, distance)).toBe(1);
+    });
+
     it("counts a new identical row while the displaced oldest row fades out of the five-row list", () => {
         const before = rows(4, [30, 230, 230, 230, 230], [0]);
         const current = rows(5, [175, 230, 230, 230, 230]);
@@ -105,6 +116,20 @@ describe("fading loot arrivals", () => {
         expect(fadingLootArrivals(before, current, before)).toBe(0);
     });
 
+    it("keeps a lone name in place when unrelated light above it vanishes in one frame", () => {
+        const before = rows(1, [30, 30, 30, 207, 227], [3]);
+        const changed = { fingerprint: 1.12, fingerprints: [1.12] };
+        const current = { ...rows(1, [30, 30, 30, 204, 227], [3]), ...changed };
+        const next = { ...rows(1, [30, 30, 30, 39, 225], [3]), ...changed };
+        expect(rowBirthCount(before, current, next, 196, distance)).toBe(0);
+
+        const moved = { ...rows(1, [30, 30, 30, 204, 227]), ...changed };
+        const newName = { ...rows(1, [30, 30, 30, 204, 227], [3, 4]), ...changed };
+        expect(rowBirthCount(before, moved, next, 196, distance)).toBe(1);
+        expect(rowBirthCount(before, newName, next, 196, distance)).toBe(1);
+        expect(rowBirthCount(rows(1, [30, 30, 30, 207, 180], [3]), current, next, 196, distance)).toBe(1);
+    });
+
     it("preserves the newest track when identical top rows fade", () => {
         const before = rows(4, [30, 230, 230, 230, 230], [0]);
         const full = rows(5, [175, 230, 230, 230, 230]);
@@ -124,6 +149,13 @@ describe("fading loot arrivals", () => {
         expect(lootRowsFaded(before, rows(1, [30, 30, 30, 183, 226]))).toBe(true);
         expect(lootRowsFaded(before, rows(1, [30, 30, 30, 210, 226]))).toBe(false);
         expect(lootRowsFaded(before, rows(1, [30, 30, 30, 183, 226], [4]))).toBe(false);
+    });
+
+    it("keeps the newest rows when an already dim top row fades a little further", () => {
+        const before = rows(4, [128, 164, 212, 226, 226]);
+        expect(lootRowsFaded(before, rows(3, [124, 150, 188, 226, 227]))).toBe(true);
+        expect(lootRowsFaded(before, rows(3, [124, 164, 188, 226, 227]))).toBe(false);
+        expect(lootRowsFaded(before, rows(3, [124, 150, 188, 226, 227], [4]))).toBe(false);
     });
 
     it("leaves custom and rare analyzers without appearance evidence unchanged", () => {
