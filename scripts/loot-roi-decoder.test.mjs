@@ -56,6 +56,15 @@ it.skipIf(!available)("streams PNGs in numeric folder order across paths with sp
         [4, 5, 6, 255],
     ]);
 });
+it.skipIf(!available)("only decodes the requested batches for an independent replay", async () => {
+    const directory = await sampleRun();
+    for (const id of [1, 2]) {
+        const range = { firstBatchId: id, lastBatchId: id };
+        const frames = [];
+        for await (const frame of decodeRoiFrames(directory, 1, 1, 1, range)) frames.push([...frame.pixels]);
+        expect(frames).toEqual([id === 1 ? [1, 2, 3, 255] : [4, 5, 6, 255]]);
+    }
+});
 it.skipIf(!available)("rejects incomplete replay and tears down an early-terminated decoder", async () => {
     const directory = await sampleRun();
     await expect(async () => {

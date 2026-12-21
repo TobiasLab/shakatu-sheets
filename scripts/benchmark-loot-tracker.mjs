@@ -52,7 +52,7 @@ const profile = {
 for (const preparedSegment of prepared) {
     preparedSegment.features = extractFeatures(preparedSegment.profiles, geometry.bottomCenter, geometry.spacing);
     preparedSegment.rows = preparedSegment.frames.map((pixels) =>
-        analyzeLootRoiFrame({ width, height, pixels }, profile),
+        analyzeLootRoiFrame({ width, height, pixels }, profile, undefined, false, manifest.sampleFps),
     );
 }
 console.log(`Development row geometry: bottom ${geometry.bottomCenter}px, spacing ${geometry.spacing}px`);

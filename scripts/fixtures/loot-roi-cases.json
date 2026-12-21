@@ -59,6 +59,19 @@
         "events": []
     },
     {
+        "id": "five-identical-branches-over-grass",
+        "run": "run-1794435252288-282295-0001",
+        "firstBatchId": 12965,
+        "lastBatchId": 12992,
+        "events": [
+            { "firstBatchId": 12967, "item": "Branch of Abundance", "quantity": 10 },
+            { "firstBatchId": 12968, "item": "Branch of Abundance", "quantity": 10 },
+            { "firstBatchId": 12973, "item": "Branch of Abundance", "quantity": 10 },
+            { "firstBatchId": 12980, "item": "Branch of Abundance", "quantity": 10 },
+            { "firstBatchId": 12981, "item": "Branch of Abundance", "quantity": 10 }
+        ]
+    },
+    {
         "id": "magaia-two-helmets-over-moving-stone",
         "run": "run-1797792368016-39010-0001",
         "firstBatchId": 18561,
@@ -103,6 +116,41 @@
         ]
     },
     {
+        "id": "magaia-stationary-shard-over-bright-stone",
+        "run": "run-1797862512021-83885-0001",
+        "firstBatchId": 13770,
+        "lastBatchId": 13797,
+        "events": [
+            { "firstBatchId": 13771, "item": "Elion Follower's Helmet", "quantity": 4 },
+            { "firstBatchId": 13772, "item": "Elion Follower's Helmet", "quantity": 4 },
+            { "firstBatchId": 13774, "item": "JIN Origin Shard", "quantity": 1 },
+            { "firstBatchId": 13777, "item": "Elion Follower's Helmet", "quantity": 4 }
+        ]
+    },
+    {
+        "id": "magaia-five-helmets-before-stone-trim",
+        "run": "run-1797862512021-83885-0001",
+        "firstBatchId": 19180,
+        "lastBatchId": 19210,
+        "events": [
+            { "firstBatchId": 19184, "item": "Elion Follower's Helmet", "quantity": 4 },
+            { "firstBatchId": 19185, "item": "Elion Follower's Helmet", "quantity": 4 },
+            { "firstBatchId": 19187, "item": "Elion Follower's Helmet", "quantity": 4 },
+            { "firstBatchId": 19188, "item": "Elion Follower's Helmet", "quantity": 4 },
+            { "firstBatchId": 19190, "item": "Elion Follower's Helmet", "quantity": 4 }
+        ]
+    },
+    {
+        "id": "magaia-helmets-over-changing-margins",
+        "run": "run-1797862512021-83885-0001",
+        "firstBatchId": 21530,
+        "lastBatchId": 21540,
+        "events": [
+            { "firstBatchId": 21531, "item": "Elion Follower's Helmet", "quantity": 4 },
+            { "firstBatchId": 21533, "item": "Elion Follower's Helmet", "quantity": 4 }
+        ]
+    },
+    {
         "id": "magaia-two-helmets-over-gold-trim",
         "run": "run-1797862512021-83885-0001",
         "firstBatchId": 21839,
@@ -120,6 +168,18 @@
         "events": []
     },
     {
+        "id": "magaia-helmets-below-fading-gold-trim",
+        "run": "run-1797862512021-83885-0001",
+        "firstBatchId": 21981,
+        "lastBatchId": 22011,
+        "events": [
+            { "firstBatchId": 21981, "item": "Elion Follower's Helmet", "quantity": 4 },
+            { "firstBatchId": 21985, "item": "Elion Follower's Helmet", "quantity": 4 },
+            { "firstBatchId": 21999, "item": "Elion Follower's Helmet", "quantity": 4 },
+            { "firstBatchId": 22001, "item": "Elion Follower's Helmet", "quantity": 4 }
+        ]
+    },
+    {
         "id": "magaia-bright-stone-above-one-helmet",
         "run": "run-1797862512021-83885-0001",
         "firstBatchId": 23888,
@@ -127,10 +187,69 @@
         "events": [{ "firstBatchId": 23889, "item": "Elion Follower's Helmet", "quantity": 4 }]
     },
     {
+        "id": "magaia-helmet-below-fading-text",
+        "run": "run-1797862512021-83885-0001",
+        "firstBatchId": 27728,
+        "lastBatchId": 27733,
+        "events": [{ "firstBatchId": 27729, "item": "Elion Follower's Helmet", "quantity": 4 }]
+    },
+    {
+        "id": "magaia-helmets-before-a-flash",
+        "run": "run-1797862512021-83885-0001",
+        "firstBatchId": 32640,
+        "lastBatchId": 32665,
+        "events": [
+            { "firstBatchId": 32641, "item": "Elion Follower's Helmet", "quantity": 4 },
+            { "firstBatchId": 32654, "item": "Elion Follower's Helmet", "quantity": 4 },
+            { "firstBatchId": 32657, "item": "Elion Follower's Helmet", "quantity": 4 },
+            { "firstBatchId": 32658, "item": "Elion Follower's Helmet", "quantity": 4 }
+        ]
+    },
+    {
+        "id": "magaia-fading-top-helmet-on-stone",
+        "run": "run-1797862512021-83885-0001",
+        "firstBatchId": 35422,
+        "lastBatchId": 35452,
+        "events": [
+            { "firstBatchId": 35426, "item": "Elion Follower's Helmet", "quantity": 4 },
+            { "firstBatchId": 35432, "item": "Elion Follower's Helmet", "quantity": 4 },
+            { "firstBatchId": 35434, "item": "Elion Follower's Helmet", "quantity": 4 },
+            { "firstBatchId": 35436, "item": "Elion Follower's Helmet", "quantity": 4 },
+            { "firstBatchId": 35442, "item": "Elion Follower's Helmet", "quantity": 4 }
+        ]
+    },
+    {
+        "id": "magaia-helmets-after-a-fade",
+        "run": "run-1797862512021-83885-0001",
+        "firstBatchId": 36990,
+        "lastBatchId": 36999,
+        "events": [
+            { "firstBatchId": 36992, "item": "Elion Follower's Helmet", "quantity": 4 },
+            { "firstBatchId": 36995, "item": "Elion Follower's Helmet", "quantity": 4 }
+        ]
+    },
+    {
         "id": "magaia-empty-stone-ledge",
         "run": "run-1797862512021-83885-0001",
         "firstBatchId": 37442,
         "lastBatchId": 37456,
         "events": []
+    },
+    {
+        "id": "strong-sword-powder-over-snow",
+        "run": "run-1797621491368-164764-0001",
+        "firstBatchId": 14264,
+        "lastBatchId": 14272,
+        "events": [
+            { "firstBatchId": 14264, "item": "Shining Starlit Jade Powder", "quantity": 24 },
+            { "firstBatchId": 14265, "item": "Shining Starlit Jade Powder", "quantity": 7 }
+        ]
+    },
+    {
+        "id": "strong-sword-stationary-powder",
+        "run": "run-1797621491368-164764-0001",
+        "firstBatchId": 16517,
+        "lastBatchId": 16530,
+        "events": [{ "firstBatchId": 16517, "item": "Shining Starlit Jade Powder", "quantity": 7 }]
     }
 ]
