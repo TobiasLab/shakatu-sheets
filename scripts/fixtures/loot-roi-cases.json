@@ -57,5 +57,36 @@
         "firstBatchId": 5404,
         "lastBatchId": 5415,
         "events": []
+    },
+    {
+        "id": "magaia-two-helmets-over-moving-stone",
+        "run": "run-1797792368016-39010-0001",
+        "firstBatchId": 18561,
+        "lastBatchId": 18583,
+        "events": [
+            { "firstBatchId": 18562, "item": "Elion Follower's Helmet", "quantity": 7 },
+            { "firstBatchId": 18564, "item": "Elion Follower's Helmet", "quantity": 7 }
+        ]
+    },
+    {
+        "id": "magaia-ornament-behind-fading-rows",
+        "run": "run-1797792368016-39010-0001",
+        "firstBatchId": 18600,
+        "lastBatchId": 18611,
+        "events": []
+    },
+    {
+        "id": "magaia-empty-floor",
+        "run": "run-1797792368016-39010-0001",
+        "firstBatchId": 19718,
+        "lastBatchId": 19721,
+        "events": []
+    },
+    {
+        "id": "magaia-one-helmet-across-floor-change",
+        "run": "run-1797792368016-39010-0001",
+        "firstBatchId": 21399,
+        "lastBatchId": 21421,
+        "events": [{ "firstBatchId": 21401, "item": "Elion Follower's Helmet", "quantity": 7 }]
     }
 ]

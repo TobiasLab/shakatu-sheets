@@ -45,6 +45,12 @@ counted as arrivals. Event IDs track appearances, including repeated identical d
 legitimate loot. Faint glyph movement and confirmed stack displacement provide arrival evidence as older rows fade.
 Digit shapes refine ambiguous row assignments but do not independently establish a new drop.
 
+When a single row appears on an empty list and stays alone for a second frame, matching row counts can also mean
+two unrelated patches of scenery. The tracker checks the pattern of contrast across the start of the item name.
+If that pattern changes by more than the usual 0.1 continuity distance, the row fingerprint must match instead.
+A stable name can still confirm a row when scenery interferes with the quantity. A second arrival that grows the list still
+confirms the first without this comparison.
+
 New drops appear at full brightness, and a row stays bright for about one second before it fades. Fading text can
 change a row's projection enough to look like a replacement, so a birth that keeps the row count needs a brightened
 bottom row or the old bottom row moved up; otherwise a dimming bottom row or a stack about to shrink is treated as a
@@ -56,6 +62,13 @@ reappearing above rows that stayed in place matches the text better than a scrol
 got brighter, because rows only fade. When the row count stays flat, a fading row just above a fresh bottom row that
 turns fully bright and stays so means the old bottom row moved up, which is one arrival. A full stack of identical
 bright rows that scrolls remains invisible.
+
+The number of bright pixels across the list can rise sharply as the camera pans over stone. When the row count
+stays the same and the bottom two rows keep showing the same text, that rise alone cannot establish another copy.
+Both rows in both frames must match the previous bottom fingerprint within 0.02. A change in row count, a shift
+of the stack, displacement of fading text and arrivals established by the brightness ledger still count. In the
+Magaia examples those distances stayed below 0.016. This check can miss an identical arrival hidden
+by a full stack if a change in the number of bright pixels was the only clue.
 
 Normal OCR selects three stable observations spaced 125 ms apart after the entrance delay. Up to two supplementary
 frames are read only for unresolved results. Consensus considers all readings and retains the veto on confidently
@@ -195,6 +208,13 @@ Five more rules keep scenery from passing for proof:
 - What a frame proves is dropped when the detector finds a row a frame later in a slot that already read fully shown
   without one. The frame was then judged with that slot taken for scenery.
 
+A further check resolves one ambiguity between zero and one arrival. If the detector now finds as many rows as
+were fully shown one frame earlier, an arrival would push the oldest fully shown row just above the detected list.
+When that slot is in the frame, the row could have just started fading there. If the following frame proves no
+further arrival, the row would still be there with opacity at least 0.25 (minimum initial fade 0.60 minus maximum
+step 0.35). A lower reading rules out the proposed arrival. The check skips gaps in measurement and full lists.
+It assumes consecutive observations of the fade, so a capture stall spanning several fade steps can violate it.
+
 The learned value can still be wrong: something brighter than the text that repeats, such as saturated white, could
 outnumber the text for a while. Fully shown rows then read as fading rows that never fade, and an arrival among them
 can pass for no arrival. So a frame proves something only while the ledger demonstrably reads rows. It must have read
@@ -237,21 +257,43 @@ drop in Strong Sword and everything at 80% are unverified. Thin strokes on colou
 there. Rows that all read too dim are left to the tracker; a single dim row among well-read ones is the first open case
 below.
 
-On a Korean recording at Magaia (3440×1440, 80% UI scale, 45 minutes) the tracker alone counts 2,107 drops, 9 of them
-"Capture too brief". Before the rules against scenery the ledger took the floor for rows and made that worse: three
-real drops became a "Capture too brief" entry and were counted again a few frames later, and two fading rows became
-fragments. With the rules it leaves 2,098 drops, 2 of them "Capture too brief", and each of the 19 places where it
-changes the tracker's count was confirmed in the frames: 5 missed drops are added, 6 double counts and a line of
-another window's text are removed, 5 fragments are removed, two of them plain floor with no loot on screen, and 2
-drops that were captured as a fragment and counted again are read once. The ledger proves nothing about the 2 entries
-left: a fragment the tracker makes of a fading row as an ornament passes behind it, and a drop whose row the tracker
-loses and finds again when the floor changes under it. The five earlier recordings replay to the same results.
+### Magaia replay
+
+The 45-minute Korean recording at Magaia (3440×1440, 80% UI scale) has 42,916 paired frames. Release 0.2.1
+produced 2,109 normal results, including 11 "Capture too brief" entries. The initial scenery fixes brought this
+to 2,098 results and two such entries. Both remaining entries came from real rows affected by a moving background.
+The review image used the last available observation, by which time the text could be almost gone.
+
+Checking the individual arrivals against the frames revealed another problem. Seven times, the number of bright
+pixels rose as the camera moved but the bottom two rows still showed the same helmets. The tracker counted a copy
+and OCR correctly read the item on screen. These duplicates never appeared in the correction menu.
+
+With the repeated-row and fade checks, the replay gives 2,089 normal results. It recognizes 2,041, ignores 47
+and leaves one conflicting quantity at batch 18587 for review. There are no "Capture too brief" entries.
+The four other Korean recordings and the Strong Sword recording give identical results to 0.2.1 with full OCR,
+including the selected frames. The Magaia rare results are also unchanged.
+
+The frames show the following changes from the initial scenery fixes.
+
+- Batches 18574, 18853, 19921, 21445 and 22569 each added seven extra helmets. Batches 43489 and 50371 each
+  added four. Removing those copies reduces recognized helmets from 12,192 to 12,149. At 18574 the two rows
+  arrived at 18562 and 18564 and faded in order. Both are still counted.
+- At 18602 an ornament behind the fading top row created a fragment. The original three arrivals remain.
+- At 21401 a row was split when the floor moved at 21407. It is now counted once at 21401 for seven helmets.
+  At 21441 two OCR frames now agree without a third. The item and quantity stay the same.
+
+An alignment experiment shifted the profile vertically by up to two pixels over the first 4,200 frames. With the
+scan two pixels higher, batches 19719 and 19720 showed only floor but passed as one new row. Their name contrast
+distance was 0.115 and their fingerprint distance was 0.302. The continuity check rejects this pair. Across the
+five alignments the tracker produced no "Capture too brief" entries, down from two or three per alignment.
+At the two-pixel offsets one or two duplicate arrivals still passed. This experiment used detection and frame
+selection only. It does not measure live performance or establish the player's inventory total.
 
 ### Row panels
 
-The row detector and the readings both look for text, and speckled stone can pass for text with either. What scenery
-cannot imitate is the panel the game draws behind every row: translucent, as tall as the row spacing, grey for most
-items and orange for some, such as Black Stone. Under the grey panel a pixel is `0.40 × scenery + 63` in luminance in
+The row detector and the readings both look for text, and speckled stone can pass for text with either. The game draws
+a translucent panel behind every row. It is as tall as the row spacing, grey for most items and orange for some,
+such as Black Stone. Under the grey panel a pixel is `0.40 × scenery + 63` in luminance in
 every recording, Korean at 80% and Strong Sword at 100% alike, so the scenery keeps 40% of its contrast and moves
 toward the panel's colour. The panels of rows above one another touch. The top of the list therefore ends in a
 horizontal edge that the scenery does not continue across, and nothing else in the list does.
@@ -286,13 +328,12 @@ hour replayed with the picture moved 2 to 10 pixel rows up or down gives the sam
 the row detector stops finding rows before the rule stops finding their panels. Once the detector found three rows
 where one drop had arrived under pebbles, and the rule allows the one.
 
-Of the 26 times the detector finds rows on an empty list that are no drop, the rule refuses 14. The other 12 are a
-real row seen too briefly, the top edge of another window twice, eight where the scenery itself changes across a
-line, such as the edge of a shadow, and one refusal taken back by the next frame. With the readings working, the
-results of all six recordings are unchanged, because the readings already refuse the ones that mattered. With the
-text luminance forced 12% too high, which silences the readings, the rule alone removes both "Capture too brief"
-entries that plain floor caused in the Magaia recording (2,107 results become 2,105) and the two rows found in
-pebbles above a drop in a Korean one (962 become 960).
+The original panel evaluation found 26 false detections on an empty list. The rule refused 14. The other 12
+were a real row seen too briefly, the top edge of another window twice, eight changes in scenery across a line
+such as the edge of a shadow, and one refusal taken back by the next frame. With the readings working, the
+panel check alone changed no result in the six recordings. With text luminance forced 12% too high to silence
+the readings, it removed both "Capture too brief" entries caused by plain floor at Magaia and the two rows found
+in pebbles above a drop in a Korean recording.
 
 A frame whose rows the rule refuses altogether is also kept out of the text luminance the ledger learns, so that
 standing on a floor that passes for a row does not teach it the floor's brightness.

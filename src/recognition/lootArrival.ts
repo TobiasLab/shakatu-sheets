@@ -49,6 +49,13 @@ function appearanceDistance(left: LootRowAppearance, right: LootRowAppearance) {
     return leftSquared && rightSquared ? 1 - product / Math.sqrt(leftSquared * rightSquared) : 1;
 }
 
+/** When a single row appears and stays alone, the start of its name should stay in place. */
+export function loneLootRowChanged<T>(current: LootDetectedRows<T>, next: LootDetectedRows<T>, limit: number) {
+    if (current.count !== 1 || next.count !== 1 || !current.appearances || !next.appearances) return false;
+    const bottom = current.appearances.length - 1;
+    return appearanceDistance(current.appearances[bottom], next.appearances[bottom]) > limit;
+}
+
 /** Require displaced, fading old text and persistent fresh bottom rows, not brightness alone. */
 export function fadingLootArrivals<T>(
     previous: LootDetectedRows<T>,

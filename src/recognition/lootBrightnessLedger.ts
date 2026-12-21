@@ -279,6 +279,8 @@ function arrivalRange(previous: Stack, current: Stack) {
  */
 export class LootBrightnessLedger {
     private previous: Stack | undefined;
+    /** Slot a fully shown row would have faded into if the last frame had one arrival instead of none. */
+    private displacedSlot: number | undefined;
     /** Whether the frame before the next one could not be measured. True at the start, when there is none. */
     private unmeasured = true;
     private settled = 0;
@@ -368,7 +370,29 @@ export class LootBrightnessLedger {
         // fully shown row in time. A row that arrived is still fully shown a frame later.
         const before = this.arrivals.get(frame - 1);
         if (before && (!proven || late)) this.arrivals.set(frame - 1, { low: 0, high: Number.POSITIVE_INFINITY });
-        else if (before && current) before.low = Math.min(before.low, current.bright);
+        else if (before && current) {
+            before.low = Math.min(before.low, current.bright);
+            // A row pushed up just as it started fading can escape detection, but cannot fade away in two frames.
+            // If nothing else moved it, the next frame must still show at least its second fading step.
+            if (
+                proven?.high === 0 &&
+                this.displacedSlot !== undefined &&
+                current.readings[this.displacedSlot] < FRESH_FADE - MAXIMUM_FADE_STEP
+            )
+                before.high = 0;
+        }
+        this.displacedSlot = undefined;
+        if (
+            previous &&
+            current &&
+            !this.unmeasured &&
+            proven?.low === 0 &&
+            proven.high === 1 &&
+            previous.bright === current.detected &&
+            current.detected < current.readings.length
+        ) {
+            this.displacedSlot = current.detected;
+        }
         if (current) {
             const range = proven ?? { low: 0, high: Number.POSITIVE_INFINITY };
             // A row can arrive and fade out between measured frames.
