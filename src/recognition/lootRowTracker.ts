@@ -9,6 +9,7 @@ import type {
 import {
     fadeWithoutArrival,
     fadingLootArrivals,
+    fadingRowReappeared,
     identicalRowScrolled,
     loneLootRowChanged,
     lootRowRefreshed,
@@ -112,7 +113,11 @@ function projectionBirthCount<TFingerprint>(
         return 0;
     }
 
-    if (previous.count === 0) return confirmedBirthCount(additions);
+    if (previous.count === 0) {
+        // Let a faint row finish fading, but require lettering in at least one frame to start a list.
+        if (current.count === 1 && next?.count === 1 && current.weakBottom && next.weakBottom) return 0;
+        return confirmedBirthCount(additions);
+    }
     const maximumRetained = Math.min(previous.count, current.count);
     const stationaryDistance = alignmentDistance(previous, current, maximumRetained);
     let retained = maximumRetained;
@@ -136,6 +141,8 @@ function projectionBirthCount<TFingerprint>(
     }
 
     if (additions > 0) {
+        if (distance(previous.fingerprint, current.fingerprint) <= 0.05 && fadingRowReappeared(previous, current))
+            return 0;
         let alternativeDistance = Number.POSITIVE_INFINITY;
         for (let offset = 1; offset <= additions; offset += 1) {
             let total = 0;
@@ -153,15 +160,19 @@ function projectionBirthCount<TFingerprint>(
     if (current.count !== previous.count) return 0;
 
     const shifted = stackShifted(previous.fingerprints, current.fingerprints, distance);
-    // A brighter background can raise the whole stack's score. When the bottom two rows keep
-    // showing the same text, a scroll needs evidence other than the number of bright pixels.
+    // A brighter background can raise the whole stack's score without moving any text.
+    // Repeated bottom rows also stay ambiguous when a fading top row stops matching.
     const above = current.count - 2;
     const repeated =
         above >= 0 &&
         distance(previous.fingerprint, previous.fingerprints[above]) <= 0.05 &&
         distance(previous.fingerprint, current.fingerprints[above]) <= 0.05 &&
         distance(previous.fingerprint, current.fingerprint) <= 0.05;
-    const brightened = strengthChange >= rowThreshold * 2 && !repeated;
+    const brightened =
+        strengthChange >= rowThreshold * 2 &&
+        !repeated &&
+        (current.count === 1 ||
+            previous.fingerprints.some((row, index) => distance(row, current.fingerprints[index]) > 0.05));
     if (
         next?.count === current.count &&
         distance(next.fingerprint, previous.fingerprint) < maximumContinuityDistance &&
@@ -394,6 +405,11 @@ export class LootRowTracker<TFingerprint> {
         }
         const bounds = this.arrivalBounds?.(frame);
         if (bounds) births = Math.min(current.count, bounds.high, Math.max(births, bounds.low));
+        // A rejected first row must not become a baseline that hides later clear frames.
+        if (births === 0 && this.stack.length === 0 && current.count === 1 && current.weakBottom) {
+            this.pending = undefined;
+            return;
+        }
         this.align(frame, current, births);
         if (current.count === 0) {
             this.emptyFrames += 1;
