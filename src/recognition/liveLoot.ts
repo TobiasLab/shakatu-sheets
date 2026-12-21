@@ -45,6 +45,7 @@ export type LootRowObservation<TFingerprint = LootFingerprint> = {
 export type LootDetectedRows<TFingerprint = LootFingerprint> = {
     count: number;
     appearances?: LootRowAppearance[];
+    weakBottom?: boolean;
     strength: number;
     fingerprint?: TFingerprint;
     fingerprints: TFingerprint[];
@@ -315,6 +316,7 @@ function rowScore(frame: LootRoiFrame, centerY: number, rowThreshold: number, sc
     let score = 0;
     let textScore = 0;
     let outlined = 0;
+    let bright = 0;
     let surrounding = 0;
     let surroundingRows = 0;
     const left = normalLootColumn(width, 0.22);
@@ -335,7 +337,9 @@ function rowScore(frame: LootRoiFrame, centerY: number, rowThreshold: number, sc
                 luminance(pixels, offset - stride),
                 luminance(pixels, offset + stride),
             );
-            if (luminance(pixels, offset) - darkest >= 100) outlined += 1;
+            const light = luminance(pixels, offset);
+            if (light - darkest >= 100) outlined += 1;
+            if (light >= 180) bright += 1;
         }
     }
     for (const delta of [-9, -8, 8, 9]) {
@@ -350,7 +354,7 @@ function rowScore(frame: LootRoiFrame, centerY: number, rowThreshold: number, sc
     const hasText =
         textScore >= Math.max(1, rowThreshold / 4) &&
         textScore * surroundingRows >= surrounding * (2 * halfBand + 1) * 1.5;
-    return { score: hasText ? score : 0, surrounding, outlined };
+    return { score: hasText ? score : 0, surrounding, outlined, bright };
 }
 
 function rowFingerprint(frame: LootRoiFrame, centerY: number, scale: number, font: LootFont): LootFingerprint {
@@ -392,6 +396,7 @@ export function analyzeLootRoiFrame(
     profile: LootDetectionProfile,
     font: LootFont = "korean",
     recentInterference = false,
+    sampleFps: LootSampleFps = 16,
 ): LootDetectedRows<LootFingerprint> & { interference: boolean } {
     validateProfile(profile);
     if (frame.width !== profile.width || frame.height !== profile.height) {
@@ -414,9 +419,17 @@ export function analyzeLootRoiFrame(
     // outside the text is evidence that the background itself can pass the detector.
     const marginPixels = bands.reduce((sum, band) => sum + band.surrounding, 0);
     const bandHeight = 2 * Math.round(6 * scale) + 1;
-    const interference = marginPixels * bandHeight >= 4 * 2 * profile.rowThreshold;
-    const minimumOutline = interference || recentInterference ? (profile.rowThreshold * 3) / 8 : 0;
-    const scores = bands.map(({ score, outlined }) => (outlined >= minimumOutline ? score : 0));
+    const projectedNoise = (marginPixels * bandHeight) / 4;
+    const interference = projectedNoise >= 2 * profile.rowThreshold;
+    const minimumOutline = (profile.rowThreshold * 3) / 8;
+    const bottom = bands[profile.maxRows - 1];
+    const scores = bands.map(({ score, outlined, bright }, slot) => {
+        if (interference || recentInterference) return outlined >= minimumOutline ? score : 0;
+        // At 8 FPS the old top row may fade below this cutoff before it confirms the scroll.
+        if (slot === profile.maxRows - 1 || (sampleFps === 8 && projectedNoise < minimumOutline)) return score;
+        // Allow older rows to fade as long as the lettering still stands out from the margins.
+        return Math.max(outlined, bright) >= Math.min(minimumOutline, projectedNoise) ? score : 0;
+    });
     let count = 0;
     for (let slot = profile.maxRows - 1; slot >= 0 && scores[slot] >= profile.rowThreshold; slot -= 1) count += 1;
     const fingerprints = Array.from({ length: count }, (_, index) =>
@@ -437,6 +450,7 @@ export function analyzeLootRoiFrame(
 
     return {
         interference,
+        weakBottom: Math.max(bottom.outlined, bottom.bright) < minimumOutline,
         appearances: count > 0 ? lootRowAppearances(frame, profile) : undefined,
         count,
         strength: scores.slice(profile.maxRows - count).reduce((total, score) => total + score, 0),
@@ -638,7 +652,13 @@ export class LiveLootCoordinator {
         this.analyzeFrame =
             options.analyzeFrame ??
             ((frame) => {
-                const rows = analyzeLootRoiFrame(frame, options.profile, options.font, interferenceFrames > 0);
+                const rows = analyzeLootRoiFrame(
+                    frame,
+                    options.profile,
+                    options.font,
+                    interferenceFrames > 0,
+                    sampleFps,
+                );
                 if (rows.interference) interferenceFrames = 5 * 60 * sampleFps;
                 else if (interferenceFrames > 0) interferenceFrames -= 1;
                 return rows;
@@ -1055,10 +1075,13 @@ export class LiveLootCoordinator {
                                     reason: analysis.reason,
                                 };
                         if (result.status === "withheld" && this.options.suggestQuantity) {
-                            const suggestion = this.options.suggestQuantity(
+                            let suggestion = this.options.suggestQuantity(
                                 delivery.frames.slice(0, rawReadings.length),
                                 rawReadings,
                             );
+                            if (analysis.conflicting && suggestion?.automatic) {
+                                suggestion = { ...suggestion, automatic: false };
+                            }
                             result.quantitySuggestion = suggestion;
                             if (suggestion?.automatic && suggestion.itemName && suggestion.quantity !== null) {
                                 result = {

@@ -1301,6 +1301,37 @@ describe("notification evidence regressions", () => {
         expect(analyzeLootRoiFrame(frame, streamingProfile).count).toBe(0);
     });
 
+    it("requires lettering in one of the first two frames of a lone drop", () => {
+        const frame = packedFrame(1);
+        for (let i = 0; i < frame.pixels.length; i += 4) {
+            frame.pixels.fill(frame.pixels[i] === 0 ? 100 : 160, i, i + 3);
+        }
+        const empty = analyzeLootRoiFrame(packedFrame(0), streamingProfile);
+        const faint = analyzeLootRoiFrame(frame, streamingProfile);
+        const clear = analyzeLootRoiFrame(packedFrame(1), streamingProfile);
+        expect(faint).toMatchObject({ interference: false, count: 1 });
+        expect(rowBirthCount(empty, faint, faint, streamingProfile.rowThreshold, lootFingerprintDistance)).toBe(0);
+        expect(rowBirthCount(empty, clear, faint, streamingProfile.rowThreshold, lootFingerprintDistance)).toBe(1);
+        expect(rowBirthCount(empty, faint, clear, streamingProfile.rowThreshold, lootFingerprintDistance)).toBe(1);
+    });
+
+    it("keeps a faint upper row over a clear margin and rejects it when only texture remains", () => {
+        const frame = packedFrame(2);
+        for (let i = 0; i < 50 * frame.width * 4; i += 4) {
+            frame.pixels.fill(frame.pixels[i] === 0 ? 100 : 160, i, i + 3);
+        }
+        expect(analyzeLootRoiFrame(frame, streamingProfile).count).toBe(2);
+        frame.pixels.set([255, 255, 255, 255], (32 * frame.width + 28) * 4);
+        expect(analyzeLootRoiFrame(frame, streamingProfile)).toMatchObject({ interference: false, count: 1 });
+        // A fading top row has twice as long to dim between samples at 8 FPS.
+        const quiet = { ...streamingProfile, rowThreshold: 12 };
+        expect(analyzeLootRoiFrame(frame, quiet, "korean", false, 8).count).toBe(2);
+        expect(analyzeLootRoiFrame(frame, quiet, "korean", false, 16).count).toBe(1);
+        expect(analyzeLootRoiFrame(frame, streamingProfile, "korean", false, 8).count).toBe(1);
+        for (const x of [28, 32]) frame.pixels.set([255, 255, 255, 255], (40 * frame.width + x) * 4);
+        expect(analyzeLootRoiFrame(frame, streamingProfile).count).toBe(2);
+    });
+
     it.each([8, 16] as const)("checks outlines for five minutes after interference at %i FPS", async (sampleFps) => {
         const frame = packedFrame(1);
         for (let i = 0; i < frame.pixels.length; i += 4) {
@@ -1427,6 +1458,16 @@ describe("notification evidence regressions", () => {
         expect(rowBirthCount(full, trim, trim, 196, distance)).toBe(0);
         const newItem = row([1, 1, 1, 1, 2], [748, 827, 776, 927, 1014]);
         expect(rowBirthCount(full, newItem, newItem, 196, distance)).toBe(1);
+    });
+
+    it("keeps different items in their slots when only the scenery brightens", () => {
+        const previous = row([1, 1, 2, 1], [580, 580, 600, 588]);
+        const flash = row([1.009, 1.004, 2.003, 1.004], [921, 862, 921, 953]);
+        expect(rowBirthCount(previous, flash, previous, 196, distance)).toBe(0);
+        expect(rowBirthCount(previous, flash, flash, 196, distance)).toBe(0);
+
+        const shifted = row([1, 2, 1, 1], [921, 862, 921, 953]);
+        expect(rowBirthCount(previous, shifted, shifted, 196, distance)).toBe(1);
     });
 
     it("does not count a confirmed shift again when the stationary stack brightens", () => {
@@ -1784,6 +1825,14 @@ describe("brightness ledger", () => {
 
     const repeat = <T>(count: number, item: () => T) => Array.from({ length: count }, item);
 
+    function onGray(levels: number[]) {
+        const frame = shaded(levels);
+        for (let i = 0; i < frame.pixels.length; i += 4) {
+            if (frame.pixels[i] === 0) frame.pixels.fill(100, i, i + 3);
+        }
+        return frame;
+    }
+
     /**
      * One drop shown for `frames` frames and then counted again: its text changes, which is a new row to the tracker,
      * while brightness shows the same fully shown row. 32 frames of rows teach the ledger the text luminance.
@@ -1812,6 +1861,30 @@ describe("brightness ledger", () => {
         await coordinator.finish();
         return { events, firstFrames };
     }
+
+    it.each([8, 16] as const)("recovers a lone row after two weak frames at %i FPS", async (sampleFps) => {
+        const start = [packedFrame(0), onGray([160]), onGray([160])];
+        const options = { sampleFps, correctArrivals: true };
+        const clear = [...start, ...repeat(12, () => onGray([228]))];
+        expect((await run(clear, options)).firstFrames).toEqual([2]);
+        const weak = [...start, ...repeat(12, () => onGray([160])), packedFrame(0)];
+        expect((await run(weak, options)).firstFrames).toEqual([]);
+    });
+
+    it.each([8, 16] as const)("keeps two drops when a fading upper row reappears at %i FPS", async (sampleFps) => {
+        const speckled = onGray([228, 175]);
+        speckled.pixels.set([230, 230, 230, 255], (32 * speckled.width + 28) * 4);
+        const frames = [
+            packedFrame(0),
+            ...repeat(8, () => onGray([228])),
+            ...repeat(7, () => onGray([228, 228])),
+            speckled,
+            onGray([228, 162]),
+            onGray([228, 150]),
+            ...repeat(10, () => onGray([228])),
+        ];
+        expect((await run(frames, { sampleFps, correctArrivals: true })).firstFrames).toEqual([1, 9]);
+    });
 
     it("stays silent about a drop both the tracker and the ledger counted", async () => {
         const frames = [
@@ -1961,6 +2034,27 @@ it.each([false, true])("uses learned recovery only for unresolved results (accep
     expect(results).toEqual([expect.objectContaining({ status: "recognized", quantity: accepted ? 8 : 6 })]);
     expect(results[0]).not.toHaveProperty("capture");
     if (!accepted) expect(results[0]).toHaveProperty("learnedQuantity", true);
+});
+
+it("keeps conflicting readings for review even when learning suggests automatic recovery", async () => {
+    const results: LiveLootRecognitionResult[] = [];
+    const coordinator = new LiveLootCoordinator({
+        profile: streamingProfile,
+        dictionary: ["Black Stone", "Caphras Stone"],
+        readText: async () => [["Black Stone x 6"], ["Caphras Stonex6"], ["Black Stone x 6"]],
+        suggestQuantity: () => ({ quantity: 6, itemName: "Black Stone", automatic: true }),
+        onResult: (result) => results.push(result),
+    });
+    pushRowSequence(coordinator, [0, 1, 1, 1, 1, 0, 0]);
+    await coordinator.finish();
+    expect(results).toMatchObject([
+        {
+            status: "withheld",
+            reason: "consensus-withheld",
+            capture: { originalText: "Black Stone x 6" },
+            quantitySuggestion: { quantity: 6, itemName: "Black Stone", automatic: false },
+        },
+    ]);
 });
 
 it("retains the original capture and readings when learned recovery needs confirmation", async () => {

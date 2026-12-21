@@ -155,6 +155,20 @@ export function fadeWithoutArrival<T>(
     const old = before[bottom].visibility;
     const moved = now[bottom - births];
     if (now[bottom].visibility >= old * 1.1) return false;
+    // If a bright lone row moved up, it could not vanish one frame later while the same name stays below.
+    if (
+        moved &&
+        previous.count === 1 &&
+        current.count === 1 &&
+        next?.count === 1 &&
+        next.appearances &&
+        moved.visibility >= old * 0.85 &&
+        next.appearances[bottom - 1].visibility < old * 0.25 &&
+        appearanceDistance(before[bottom], moved) > 0.02 &&
+        appearanceDistance(before[bottom], now[bottom]) <= 0.02 &&
+        appearanceDistance(now[bottom], next.appearances[bottom]) <= 0.02
+    )
+        return true;
     if (
         moved &&
         ((moved.visibility >= old * 0.85 && moved.visibility <= old * 1.1) ||
@@ -216,6 +230,14 @@ export function identicalRowScrolled<T>(
     );
 }
 
+function rowsStayedInPlace(before: LootRowAppearance[], now: LootRowAppearance[], first: number) {
+    for (let slot = first; slot < before.length; slot++) {
+        if (now[slot].visibility > before[slot].visibility * 1.1 || appearanceDistance(before[slot], now[slot]) > 0.02)
+            return false;
+    }
+    return true;
+}
+
 /** When only the top fades away, the surviving bottom rows keep their event identities. */
 export function lootRowsFaded<T>(previous: LootDetectedRows<T>, current: LootDetectedRows<T>) {
     const before = previous.appearances;
@@ -226,11 +248,26 @@ export function lootRowsFaded<T>(previous: LootDetectedRows<T>, current: LootDet
     return (
         before.slice(first, retained).every((row, index) => {
             const visibility = now[first + index].visibility;
-            return visibility < row.visibility * 0.85 || row.visibility - visibility >= 26;
-        }) &&
-        before.slice(retained).every((row, index) => {
-            const survivor = now[retained + index];
-            return survivor.visibility <= row.visibility * 1.1 && appearanceDistance(row, survivor) <= 0.02;
-        })
+            const alreadyFading = row.visibility < before[before.length - 1].visibility * 0.85;
+            return (
+                visibility < row.visibility * 0.85 ||
+                row.visibility - visibility >= 26 ||
+                (alreadyFading && visibility < row.visibility)
+            );
+        }) && rowsStayedInPlace(before, now, retained)
+    );
+}
+
+/** A dim upper row can pass the detector again as the scenery changes underneath it. */
+export function fadingRowReappeared<T>(previous: LootDetectedRows<T>, current: LootDetectedRows<T>) {
+    const before = previous.appearances;
+    const now = current.appearances;
+    if (!before || !now || !previous.count || current.count !== previous.count + 1) return false;
+    const top = now.length - current.count;
+    return (
+        before[top].visibility < before[before.length - 1].visibility * 0.85 &&
+        now[top].visibility <= before[top].visibility * 1.1 &&
+        appearanceDistance(before[top], now[top]) <= 0.1 &&
+        rowsStayedInPlace(before, now, top + 1)
     );
 }
