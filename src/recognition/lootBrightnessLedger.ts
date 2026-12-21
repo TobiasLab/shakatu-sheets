@@ -1,6 +1,7 @@
 import { normalLootColumn } from "./displayCapture";
 import type { LootDetectionProfile, LootRoiFrame } from "./liveLoot";
 import { chroma, luminance } from "./lootPixels";
+import { lootPanelRows } from "./lootRowPanel";
 
 // Opacity thresholds, from 132,000 frames of Korean recordings at 16 FPS. A fully shown row reads about 0.99. Its
 // first fading frame reads 0.67 to 0.90, and each later frame up to 0.30 less, so it fades out of sight only from
@@ -115,9 +116,10 @@ export type LootLedgerEvent = {
 };
 
 /**
- * A measured frame. Rows sit at the bottom of the list: fully shown ones first, then fading ones above them. A row
- * has a dark panel behind its text and an empty slot shows the scenery, which the row detector tells apart and a
- * reading does not: bright, speckled scenery reads like text. So a slot holds a row only where the detector found one.
+ * A measured frame. Rows sit at the bottom of the list: fully shown ones first, then fading ones above them. Bright,
+ * speckled scenery reads like text, and the row detector, which wants the text to stand out from the lines above and
+ * below it, takes it for a row far less often than a reading does. So a slot holds a row only where the detector
+ * found one.
  */
 type Stack = {
     /** What each slot reads, bottom slot first: a row's opacity where there is a row, and the scenery elsewhere. */
@@ -268,6 +270,12 @@ function arrivalRange(previous: Stack, current: Stack) {
  * fading rows that never fade, and an arrival among them can pass for no arrival. So a frame proves something only
  * while the ledger demonstrably reads rows: it read a fully shown row in two frames running, and since then no bottom
  * row below fully shown had held its reading for `HELD_FRAMES` frames, as only a fully shown row holds.
+ *
+ * Apart from the readings, rows that the detector finds on a list that was empty are held to the panel the game draws
+ * behind every row: no more of them can have arrived than `lootPanelRows` allows in that frame and the next. That
+ * needs no text luminance, so it also holds before one is learned and where the scenery is as bright as the text.
+ * Where the readings prove an arrival that the panels refuse, the panels decide what the tracker counts and the
+ * difference is reported as a missed drop.
  */
 export class LootBrightnessLedger {
     private previous: Stack | undefined;
@@ -292,13 +300,22 @@ export class LootBrightnessLedger {
     private readsRows = false;
     /** How many frames running the bottom row has held its reading. */
     private held = 0;
+    /** The last frame without a row: the row detector found none, or none that has a panel. */
+    private emptyFrame: number | undefined;
+    /** By frame, how many rows the panels behind loot rows allow, where that is fewer than the detector found. */
+    private readonly panelRows = new Map<number, number>();
 
     /**
      * Takes the frame the tracker is about to see as number `frame`. `detectedRows` is how many bottom rows the row
      * detector found in it.
      */
     pushFrame(frame: number, image: LootRoiFrame, profile: LootDetectionProfile, detectedRows: number) {
-        const sample = detectedRows > 0 ? lootTextLuminanceSample(image, profile) : undefined;
+        // Rows on a list that was empty are the top of the list, where the panel behind a row ends in a visible edge.
+        // So are those of the frame after, which shows whether that frame's verdict holds.
+        const topOfList = this.emptyFrame === frame - 1 || this.panelRows.has(frame - 1);
+        const panelRows = detectedRows > 0 && topOfList ? lootPanelRows(image, profile, detectedRows) : undefined;
+        // Scenery that the detector takes for rows is no text to learn from.
+        const sample = detectedRows > 0 && panelRows !== 0 ? lootTextLuminanceSample(image, profile) : undefined;
         if (sample !== undefined) {
             const index = this.textSamplesTaken % TEXT_LUMINANCE_WINDOW;
             if (this.textSamplesTaken >= TEXT_LUMINANCE_WINDOW) this.textSampleCounts[this.textSamples[index]] -= 1;
@@ -314,7 +331,7 @@ export class LootBrightnessLedger {
             this.readsRows = false;
         }
         const opacities = textLuminance === undefined ? undefined : lootRowOpacities(image, profile, textLuminance);
-        this.push(frame, opacities, detectedRows);
+        this.push(frame, opacities, detectedRows, panelRows);
     }
 
     /** The luminance of fully shown loot text in this capture: the commonest sample, once enough frames agree. */
@@ -326,8 +343,18 @@ export class LootBrightnessLedger {
         return this.textSampleCounts[commonest] >= TEXT_LUMINANCE_FRAMES ? commonest : undefined;
     }
 
-    /** `pushFrame` for opacities from `lootRowOpacities`, or none for a frame that could not be measured. */
-    push(frame: number, opacities: readonly number[] | undefined, detectedRows: number) {
+    /**
+     * `pushFrame` for opacities from `lootRowOpacities`, or none for a frame that could not be measured. `panelRows`
+     * is how many of the detected rows `lootPanelRows` allows, for rows on a list that was empty a frame or two ago.
+     */
+    push(frame: number, opacities: readonly number[] | undefined, detectedRows: number, panelRows = detectedRows) {
+        // What the panels refused a frame ago stands only if they allow no more rows now: one frame in which
+        // something hides a panel edge must not cost a drop.
+        if (panelRows > (this.panelRows.get(frame - 1) ?? panelRows)) this.panelRows.delete(frame - 1);
+        const onEmptyList = this.emptyFrame === frame - 1;
+        if (onEmptyList && panelRows < detectedRows) this.panelRows.set(frame, panelRows);
+        // A list of nothing but scenery is as empty as one the detector finds no rows in.
+        if (detectedRows === 0 || (onEmptyList && panelRows === 0)) this.emptyFrame = frame;
         const current = opacities && this.stack(opacities, detectedRows);
         // The last measured frame is kept across unmeasured ones, so arrivals during them count here.
         const previous = this.previous;
@@ -374,11 +401,16 @@ export class LootBrightnessLedger {
 
     /**
      * The fewest and most rows that can have arrived in `frame`, once it was pushed and until it settles. Undefined for
-     * a frame that could not be measured.
+     * a frame that could not be measured, unless its rows lack a panel.
      */
     arrivalBounds(frame: number) {
         const range = this.arrivals.get(frame);
-        return range && { ...range };
+        const panel = this.panelRows.get(frame);
+        if (panel === undefined) return range && { ...range };
+        return {
+            low: Math.min(range?.low ?? 0, panel),
+            high: Math.min(range?.high ?? Number.POSITIVE_INFINITY, panel),
+        };
     }
 
     takeEvents() {
@@ -398,6 +430,7 @@ export class LootBrightnessLedger {
     private settle(frame: number) {
         const counted = this.carried + (this.counts.get(frame) ?? 0);
         const range = this.arrivals.get(frame);
+        this.panelRows.delete(frame);
         this.counts.delete(frame);
         this.carried = range === undefined ? counted : 0;
         if (range !== undefined) {

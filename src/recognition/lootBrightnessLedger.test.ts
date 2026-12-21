@@ -13,22 +13,37 @@ const profile = profileAt(80);
 /** What fully shown text reads in the Korean recordings at 80% UI scale. */
 const FULL = 228;
 
-/** Paints comb-shaped "text" into the bottom `rows` slots over uniform scenery. */
+/** Paints comb-shaped "text" into the bottom `rows` slots of `frame`. */
+function paintRows(
+    frame: LootRoiFrame,
+    rows: number,
+    text: [number, number, number],
+    { maxRows, bottomCenter, spacing }: LootDetectionProfile = profile,
+): LootRoiFrame {
+    for (let slot = maxRows - rows; slot < maxRows; slot++) {
+        const center = bottomCenter - (maxRows - slot - 1) * spacing;
+        for (let x = normalLootColumn(frame.width, 0.27); x < normalLootColumn(frame.width, 0.55); x++) {
+            if (x % 5 >= 3) continue;
+            for (let y = center - 4; y <= center + 4; y++) frame.pixels.set(text, (y * frame.width + x) * 4);
+        }
+    }
+    return frame;
+}
+
+/** Rows of comb-shaped "text" over uniform scenery. */
 function frameWithRows(
     scenery: number,
     rows: number,
     text: [number, number, number],
-    { width, height, maxRows, bottomCenter, spacing }: LootDetectionProfile = profile,
+    layout: LootDetectionProfile = profile,
 ): LootRoiFrame {
-    const pixels = new Uint8ClampedArray(width * height * 4).fill(scenery);
-    for (let slot = maxRows - rows; slot < maxRows; slot++) {
-        const center = bottomCenter - (maxRows - slot - 1) * spacing;
-        for (let x = normalLootColumn(width, 0.27); x < normalLootColumn(width, 0.55); x++) {
-            if (x % 5 >= 3) continue;
-            for (let y = center - 4; y <= center + 4; y++) pixels.set(text, (y * width + x) * 4);
-        }
-    }
-    return { width, height, pixels };
+    const { width, height } = layout;
+    return paintRows(
+        { width, height, pixels: new Uint8ClampedArray(width * height * 4).fill(scenery) },
+        rows,
+        text,
+        layout,
+    );
 }
 
 describe("loot row opacity", () => {
@@ -685,5 +700,185 @@ describe("loot brightness ledger", () => {
         const frames = [[0.2, 0.2, 0.2, 0.2, 1], ...gap, [0.2, 0.2, 0.2, 1, 1]];
         expect(audit(frames, { 2: 1 })).toEqual([]);
         expect(audit(frames)).toEqual([{ kind: "missed", frame: 31, count: 1 }]);
+    });
+});
+
+/** Checkered scenery, with the panels the game draws behind the bottom `panels` rows. */
+function sceneryWithPanels(panels: number): LootRoiFrame {
+    const { width, height, bottomCenter, spacing } = profile;
+    const pixels = new Uint8ClampedArray(width * height * 4);
+    const top = panels > 0 ? Math.ceil(bottomCenter - (panels - 1) * spacing - spacing / 2) : height;
+    for (let index = 0; index < width * height; index++) {
+        const scenery = (index + Math.floor(index / width)) % 2 === 0 ? 80 : 40;
+        pixels.fill(index < top * width ? scenery : Math.round(scenery * 0.4 + 63), index * 4, index * 4 + 4);
+    }
+    return { width, height, pixels };
+}
+
+describe("loot row panels in the ledger", () => {
+    /** What is known of each frame once the next was pushed, as the tracker asks. Frames are [panels, detected rows]. */
+    function boundsOf(frames: [number, number][]) {
+        const ledger = new LootBrightnessLedger();
+        const bounds: ReturnType<LootBrightnessLedger["arrivalBounds"]>[] = [];
+        frames.forEach(([panels, detectedRows], frame) => {
+            ledger.pushFrame(frame, sceneryWithPanels(panels), profile, detectedRows);
+            if (frame > 0) bounds.push(ledger.arrivalBounds(frame - 1));
+        });
+        return bounds;
+    }
+    const none = { low: 0, high: 0 };
+
+    it("allows no more arrivals on an empty list than rows have a panel", () => {
+        // Scenery that the detector takes for a row, for two frames and for one.
+        expect(
+            boundsOf([
+                [0, 0],
+                [0, 1],
+                [0, 1],
+                [0, 0],
+            ]),
+        ).toEqual([undefined, none, none]);
+        expect(
+            boundsOf([
+                [0, 0],
+                [0, 1],
+                [0, 0],
+            ]),
+        ).toEqual([undefined, none]);
+        // A drop under scenery that the detector takes for two more.
+        expect(
+            boundsOf([
+                [0, 0],
+                [1, 3],
+                [1, 3],
+            ]),
+        ).toEqual([undefined, { low: 0, high: 1 }]);
+    });
+
+    it("takes back what the panels refused when the next frame shows more rows with a panel", () => {
+        // Something hid the panel's edge in the drop's first frame.
+        expect(
+            boundsOf([
+                [0, 0],
+                [0, 1],
+                [1, 1],
+            ]),
+        ).toEqual([undefined, undefined]);
+        expect(
+            boundsOf([
+                [0, 0],
+                [1, 2],
+                [2, 2],
+            ]),
+        ).toEqual([undefined, undefined]);
+        // Fewer rows with a panel a frame later take nothing back.
+        expect(
+            boundsOf([
+                [0, 0],
+                [1, 2],
+                [0, 2],
+            ]),
+        ).toEqual([undefined, { low: 0, high: 1 }]);
+    });
+
+    it("does not take a list for empty again when a row that had a panel shows none", () => {
+        expect(
+            boundsOf([
+                [0, 0],
+                [1, 2],
+                [0, 2],
+                [0, 3],
+                [0, 3],
+            ]),
+        ).toEqual([undefined, { low: 0, high: 1 }, undefined, undefined]);
+    });
+
+    it("forgets what the panels refused once the frame has settled", () => {
+        const ledger = new LootBrightnessLedger();
+        [0, 1, 1, 1].forEach((detectedRows, frame) => {
+            ledger.pushFrame(frame, sceneryWithPanels(0), profile, detectedRows);
+        });
+        expect([1, 2, 3].map((frame) => ledger.arrivalBounds(frame))).toEqual([undefined, none, none]);
+    });
+
+    it("judges rows by their panels until the first row has one", () => {
+        const ledger = new LootBrightnessLedger();
+        // Scenery the detector takes for a row stays for a frame, then a drop arrives next to it. With that row on
+        // the list, the next rows need not be its top.
+        const frames: [number, number][] = [
+            [0, 0],
+            [0, 1],
+            [0, 1],
+            [1, 2],
+            [0, 3],
+        ];
+        const bounds = frames.map(([panels, detectedRows], frame) => {
+            ledger.pushFrame(frame, sceneryWithPanels(panels), profile, detectedRows);
+            return ledger.arrivalBounds(frame);
+        });
+        expect(bounds).toEqual([undefined, { low: 0, high: 0 }, { low: 0, high: 0 }, { low: 0, high: 1 }, undefined]);
+    });
+
+    it("does not learn the text luminance from scenery that the detector takes for a row", () => {
+        // Every second frame is empty, so every frame with rows is judged.
+        const learned = (panels: number, detectedRows: number) => {
+            const ledger = new LootBrightnessLedger();
+            for (let frame = 0; frame < 80; frame += 2) {
+                ledger.pushFrame(frame, sceneryWithPanels(0), profile, 0);
+                const rows = paintRows(sceneryWithPanels(panels), 1, [FULL, FULL, FULL]);
+                ledger.pushFrame(frame + 1, rows, profile, detectedRows);
+            }
+            return ledger.textLuminance;
+        };
+        expect(learned(0, 1)).toBeUndefined();
+        expect(learned(1, 1)).toBe(FULL);
+        // A row under scenery that the detector takes for two more is text all the same.
+        expect(learned(1, 3)).toBe(FULL);
+    });
+
+    it("learns the text luminance from rows it does not judge, whatever is behind them", () => {
+        const ledger = new LootBrightnessLedger();
+        ledger.pushFrame(0, sceneryWithPanels(0), profile, 0);
+        // Frame 1 was skipped, so the rows of the frames after it are not known to be the top of the list.
+        for (let frame = 2; frame < 42; frame++) {
+            ledger.pushFrame(frame, paintRows(sceneryWithPanels(0), 1, [FULL, FULL, FULL]), profile, 1);
+        }
+        expect(ledger.textLuminance).toBe(FULL);
+    });
+
+    it("leaves rows with a panel to the tracker", () => {
+        const ledger = new LootBrightnessLedger();
+        ledger.pushFrame(0, sceneryWithPanels(0), profile, 0);
+        ledger.pushFrame(1, sceneryWithPanels(2), profile, 2);
+        expect(ledger.arrivalBounds(1)).toBeUndefined();
+    });
+
+    it("does not judge rows that were there before it saw the list empty", () => {
+        const first = new LootBrightnessLedger();
+        first.pushFrame(0, sceneryWithPanels(0), profile, 1);
+        expect(first.arrivalBounds(0)).toBeUndefined();
+        // Frame 1 was skipped, and a row may have arrived and started fading in it.
+        const skipped = new LootBrightnessLedger();
+        skipped.pushFrame(0, sceneryWithPanels(0), profile, 0);
+        skipped.pushFrame(2, sceneryWithPanels(0), profile, 1);
+        expect(skipped.arrivalBounds(2)).toBeUndefined();
+    });
+
+    it("lets the panels overrule what the readings prove", () => {
+        const shown = [0.2, 0.2, 0.2, 0.2, 1];
+        const empty = [0.2, 0.2, 0.2, 0.2, 0.2];
+        const bounds = (panelRows?: number) => {
+            const ledger = new LootBrightnessLedger();
+            ledger.push(0, shown, 1);
+            ledger.push(1, shown, 1);
+            ledger.push(2, empty, 0);
+            // Scenery as bright as text, which the detector takes for two rows.
+            ledger.push(3, [0.2, 0.2, 0.2, 1, 1], 2, panelRows);
+            ledger.push(4, [0.2, 0.2, 0.2, 1, 1], 2, panelRows);
+            return ledger.arrivalBounds(3);
+        };
+        expect(bounds()).toEqual({ low: 2, high: 2 });
+        expect(bounds(1)).toEqual({ low: 1, high: 1 });
+        expect(bounds(0)).toEqual({ low: 0, high: 0 });
     });
 });

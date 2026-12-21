@@ -156,9 +156,9 @@ slot whose background is nearly as bright as the text cannot be measured. No lif
 frames at 16 FPS, but about 20 in busy bursts.
 
 Scenery can also read like text. Over dark scenery an empty slot reads under 0.4, but the pale, speckled stone floors
-of Magaia read anything up to a fully shown row, in any slot. A row has a dark panel behind its text and scenery has
-none, which the row detector tells apart and the opacity reading does not. So the ledger takes a slot for a row only
-where the row detector finds one. The detector finds a row for as long as it is fully shown: in 238,000 recorded
+of Magaia read anything up to a fully shown row, in any slot. The row detector wants a slot's text to stand out from
+the lines above and below it, which a row on its panel does and scenery mostly does not. So the ledger takes a slot
+for a row only where the row detector finds one. The detector finds a row for as long as it is fully shown: in 238,000 recorded
 frames it never missed one. It often loses a row as the row starts to fade, and may find it again later. So a slot
 without a detected row that reads fully shown is scenery, a row that was fully shown a frame earlier may be on its
 first fading frame there, and a fading row that the detector finds again is not a new one.
@@ -246,6 +246,68 @@ another window's text are removed, 5 fragments are removed, two of them plain fl
 drops that were captured as a fragment and counted again are read once. The ledger proves nothing about the 2 entries
 left: a fragment the tracker makes of a fading row as an ornament passes behind it, and a drop whose row the tracker
 loses and finds again when the floor changes under it. The five earlier recordings replay to the same results.
+
+### Row panels
+
+The row detector and the readings both look for text, and speckled stone can pass for text with either. What scenery
+cannot imitate is the panel the game draws behind every row: translucent, as tall as the row spacing, grey for most
+items and orange for some, such as Black Stone. Under the grey panel a pixel is `0.40 × scenery + 63` in luminance in
+every recording, Korean at 80% and Strong Sword at 100% alike, so the scenery keeps 40% of its contrast and moves
+toward the panel's colour. The panels of rows above one another touch. The top of the list therefore ends in a
+horizontal edge that the scenery does not continue across, and nothing else in the list does.
+
+`lootPanelRows` looks for that edge. Across a line it compares a strip of three pixel rows above with one below,
+three rows away from the line on each side, over the part of the panel left of where it thins out. The scenery
+continues across the line when no colour channel's mean changes by more than 15 and the lower strip keeps at least
+0.7 of the upper strip's texture, the mean luminance step between horizontal neighbours. It names no panel colour and
+no brightness, so a game setting that changes either does not change the test. Scenery too even to show whether a
+panel flattened it is not judged. Because the capture region is placed by hand, the edge is also looked for four
+pixel rows above and below where the profile puts it, all scaled with the UI.
+
+The ledger applies this only to rows the detector finds on a list that was empty a frame earlier: the detector found
+no row in it, or none that had a panel. Only then are the new rows the top of the list; in a list with older rows,
+panels touch and fading rows have fainter panels of their own. No more rows can have arrived than lie under the
+highest panel edge, and none where the scenery continues across every line. The line above the detected rows counts
+as well, because the detector often loses a row as it starts to fade and such a row can still be above the new ones.
+Where that line is outside the frame, above four rows and above a full list, every detected row is allowed. What the
+panels refuse stands only if the next frame, judged the same way, allows no more rows, so that one frame in which
+something hides a panel edge does not cost a drop; a capture's last frame is taken as it is. This needs no text
+luminance, so it also holds before one is learned, where the floor is as bright as the text and while the readings
+prove nothing. Where the readings prove an arrival that the panels refuse, the panels decide what the tracker counts,
+because floor as bright as text is what fools the readings, and the difference is logged as a `missed-drop`. No frame
+of the six recordings has that conflict.
+
+Of the 2,272 drops that arrive on an empty list in the six recordings, the rule refuses none. That holds with the
+strips two to four rows from the line, a colour limit of 10 to 20 and a texture limit of 0.7 to 0.75: every drop that
+kept 0.6 or more of the texture changed colour by 32 or more, and every drop that changed colour by 20 or less kept
+0.47 or less. It also holds with the edge looked for up to six pixel rows from where it is, and with every frame
+darkened to 60%, its contrast halved, or its gamma changed to 0.6 or 1.6, as a display or game setting might. A Korean
+hour replayed with the picture moved 2 to 10 pixel rows up or down gives the same results with the rule as without:
+the row detector stops finding rows before the rule stops finding their panels. Once the detector found three rows
+where one drop had arrived under pebbles, and the rule allows the one.
+
+Of the 26 times the detector finds rows on an empty list that are no drop, the rule refuses 14. The other 12 are a
+real row seen too briefly, the top edge of another window twice, eight where the scenery itself changes across a
+line, such as the edge of a shadow, and one refusal taken back by the next frame. With the readings working, the
+results of all six recordings are unchanged, because the readings already refuse the ones that mattered. With the
+text luminance forced 12% too high, which silences the readings, the rule alone removes both "Capture too brief"
+entries that plain floor caused in the Magaia recording (2,107 results become 2,105) and the two rows found in
+pebbles above a drop in a Korean one (962 become 960).
+
+A frame whose rows the rule refuses altogether is also kept out of the text luminance the ledger learns, so that
+standing on a floor that passes for a row does not teach it the floor's brightness.
+
+These stay open:
+
+- A drop that arrives on an empty list is refused when the scenery continues, in its first two frames, across every
+  line the rule looks at. That takes a row without a visible panel edge: two or more rows above it that the detector
+  lost while their panels are still more than about 0.7 opaque, or rows arriving together of which the detector
+  misses the top two or more. Neither is in the recordings. A row seen in a single frame has no second frame to take
+  a refusal back.
+- Scenery that changes across a line by itself, such as the edge of a shadow, passes for a panel edge, and so does
+  the edge of another window. Four rows of scenery are never refused in the cropped frames.
+- Scenery that the detector takes for rows above real ones, in a list that already has rows, is left to the readings.
+- Only grey and orange panels are in the recordings.
 
 Two reviews tried the rules on cases the recordings do not contain. These stay open, each needing a coincidence that
 no recording shows:
