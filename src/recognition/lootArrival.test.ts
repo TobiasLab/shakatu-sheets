@@ -119,6 +119,13 @@ describe("fading loot arrivals", () => {
         expect(arrivals[0].observations.map(({ centerY }) => centerY)).toEqual([204, 204, 204, 204]);
     });
 
+    it("preserves a steady bottom row when a bright top row loses 10% of the full luminance range", () => {
+        const before = rows(2, [30, 30, 30, 214, 226]);
+        expect(lootRowsFaded(before, rows(1, [30, 30, 30, 183, 226]))).toBe(true);
+        expect(lootRowsFaded(before, rows(1, [30, 30, 30, 210, 226]))).toBe(false);
+        expect(lootRowsFaded(before, rows(1, [30, 30, 30, 183, 226], [4]))).toBe(false);
+    });
+
     it("leaves custom and rare analyzers without appearance evidence unchanged", () => {
         const sample = rows(2, [30, 30, 30, 230, 230]);
         sample.appearances = undefined;
@@ -157,6 +164,13 @@ describe("identical drops that scroll the stack", () => {
         const before = rows(2, [60, 60, 60, 120, 180]);
         const current = rows(2, [60, 60, 60, 170, 170]);
         expect(identicalRowScrolled(before, current, current)).toBe(false);
+    });
+
+    it("ignores bright stone above a lone row even when it stays bright in the next frame", () => {
+        const before = rows(1, [147, 142, 144, 128, 225]);
+        const current = rows(1, [159, 162, 181, 209, 227]);
+        const next = rows(1, [147, 140, 149, 157, 228]);
+        expect(identicalRowScrolled(before, current, next)).toBe(false);
     });
 
     it("does not count a fading stack, a brief flash, or a growing stack as a scroll", () => {

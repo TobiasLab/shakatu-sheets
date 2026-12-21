@@ -1301,6 +1301,37 @@ describe("notification evidence regressions", () => {
         expect(analyzeLootRoiFrame(frame, streamingProfile).count).toBe(0);
     });
 
+    it.each([8, 16] as const)("checks outlines for five minutes after interference at %i FPS", async (sampleFps) => {
+        const frame = packedFrame(1);
+        for (let i = 0; i < frame.pixels.length; i += 4) {
+            if (frame.pixels[i] === 0) frame.pixels.fill(180, i, i + 3);
+        }
+        const lowContrast = () => ({ ...frame, pixels: frame.pixels.slice() });
+        const noise = packedFrame(0);
+        for (let x = 28; x < 56; x += 4) noise.pixels.set([255, 255, 255, 255], (32 * noise.width + x) * 4);
+        expect(analyzeLootRoiFrame(noise, streamingProfile).interference).toBe(true);
+        expect(analyzeLootRoiFrame(frame, streamingProfile).count).toBe(1);
+
+        const arrivals: number[] = [];
+        const coordinator = new LiveLootCoordinator({
+            sampleFps,
+            profile: streamingProfile,
+            dictionary: ["Black Stone"],
+            readText: async (frames) => frames.map(() => ["Black Stone x 2"]),
+            onResult: (result) => arrivals.push(result.firstFrame),
+        });
+        coordinator.pushFrame(noise);
+        for (let i = 0; i < 8; i++) coordinator.pushFrame(lowContrast());
+        for (let i = 0; i < 8; i++) coordinator.pushFrame(packedFrame(1));
+
+        // The same faint line spans the expiry. Only frames after the hold can start a new track.
+        const hold = 5 * 60 * sampleFps;
+        for (let i = 17; i <= hold - 8; i++) coordinator.pushFrame(packedFrame(0));
+        for (let i = 0; i < 16; i++) coordinator.pushFrame(lowContrast());
+        await coordinator.finish();
+        expect(arrivals).toEqual([9, hold + 1]);
+    });
+
     it("ignores scenery beyond text whitespace without ignoring another quantity digit", () => {
         const full = new Uint8Array(80);
         full.fill(3, 0, 25);
@@ -1392,6 +1423,8 @@ describe("notification evidence regressions", () => {
         const full = row([1, 1, 1, 1, 1]);
         const brighter = row([1, 1, 1, 1, 1], [748, 827, 776, 927, 1014]);
         expect(rowBirthCount(full, brighter, brighter, 196, distance)).toBe(0);
+        const trim = row([1, 1, 1, 1.024, 1.031], [748, 827, 776, 927, 1014]);
+        expect(rowBirthCount(full, trim, trim, 196, distance)).toBe(0);
         const newItem = row([1, 1, 1, 1, 2], [748, 827, 776, 927, 1014]);
         expect(rowBirthCount(full, newItem, newItem, 196, distance)).toBe(1);
     });

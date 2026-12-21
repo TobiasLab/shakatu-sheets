@@ -88,5 +88,49 @@
         "firstBatchId": 21399,
         "lastBatchId": 21421,
         "events": [{ "firstBatchId": 21401, "item": "Elion Follower's Helmet", "quantity": 7 }]
+    },
+    {
+        "id": "magaia-five-helmets-during-fade",
+        "run": "run-1797862512021-83885-0001",
+        "firstBatchId": 9883,
+        "lastBatchId": 9922,
+        "events": [
+            { "firstBatchId": 9884, "item": "Elion Follower's Helmet", "quantity": 4 },
+            { "firstBatchId": 9885, "item": "Elion Follower's Helmet", "quantity": 4 },
+            { "firstBatchId": 9887, "item": "Elion Follower's Helmet", "quantity": 4 },
+            { "firstBatchId": 9900, "item": "Elion Follower's Helmet", "quantity": 4 },
+            { "firstBatchId": 9903, "item": "Elion Follower's Helmet", "quantity": 4 }
+        ]
+    },
+    {
+        "id": "magaia-two-helmets-over-gold-trim",
+        "run": "run-1797862512021-83885-0001",
+        "firstBatchId": 21839,
+        "lastBatchId": 21865,
+        "events": [
+            { "firstBatchId": 21840, "item": "Elion Follower's Helmet", "quantity": 4 },
+            { "firstBatchId": 21845, "item": "Elion Follower's Helmet", "quantity": 4 }
+        ]
+    },
+    {
+        "id": "magaia-empty-stairs",
+        "run": "run-1797862512021-83885-0001",
+        "firstBatchId": 21889,
+        "lastBatchId": 21895,
+        "events": []
+    },
+    {
+        "id": "magaia-bright-stone-above-one-helmet",
+        "run": "run-1797862512021-83885-0001",
+        "firstBatchId": 23888,
+        "lastBatchId": 23896,
+        "events": [{ "firstBatchId": 23889, "item": "Elion Follower's Helmet", "quantity": 4 }]
+    },
+    {
+        "id": "magaia-empty-stone-ledge",
+        "run": "run-1797862512021-83885-0001",
+        "firstBatchId": 37442,
+        "lastBatchId": 37456,
+        "events": []
     }
 ]

@@ -45,6 +45,21 @@ counted as arrivals. Event IDs track appearances, including repeated identical d
 legitimate loot. Faint glyph movement and confirmed stack displacement provide arrival evidence as older rows fade.
 Digit shapes refine ambiguous row assignments but do not independently establish a new drop.
 
+The normal row detector compares bright, neutral pixels at the start of the item name with two lines
+above it and two below. Speckled stone can pass that test, even above real drops where the panel check cannot
+help. The detector also counts text-like pixels in those margins across the list. If the same density in
+the text bands would reach two row thresholds, the coordinator requires evidence of the dark outline around
+the letters. A name pixel counts toward the outline when it is at least 100 luminance levels brighter than a
+direct horizontal or vertical neighbour. A row needs three eighths of the profile's row threshold in these
+pixels, or 74 at 80% UI scale and 115 at 100%. The wider glyph test still measures the row and its margins.
+
+The outline check stays active for five minutes after the last such frame. At Magaia the camera can turn
+away from bright stone for several minutes, then return to a pattern that fits a text line and has clear
+margins. The hold also keeps the detector from switching criteria as a stack fades. Always requiring the
+outline cut off some real rows too early over grass. The check runs at both sampling rates, starts over
+with each coordinator and uses no item or spot information. Low contrast can weaken the outline, and
+scenery seen before the first interference signal can still pass.
+
 When a single row appears on an empty list and stays alone for a second frame, matching row counts can also mean
 two unrelated patches of scenery. The tracker checks the pattern of contrast across the start of the item name.
 If that pattern changes by more than the usual 0.1 continuity distance, the row fingerprint must match instead.
@@ -59,15 +74,22 @@ and returns brighter is a new identical drop. A refreshed bottom row without a d
 
 Identical drops scroll the stack without changing any text, so brightness also decides scrolls. When an older row
 reappearing above rows that stayed in place matches the text better than a scroll, it is rejected if any of those rows
-got brighter, because rows only fade. When the row count stays flat, a fading row just above a fresh bottom row that
-turns fully bright and stays so means the old bottom row moved up, which is one arrival. A full stack of identical
-bright rows that scrolls remains invisible.
+got brighter, because rows only fade. When the row count stays flat or shrinks, a fading row just above a fresh bottom
+row that turns fully bright and stays so means the old bottom row moved up, which is one arrival. Both bottom
+slots must contain detected rows after the move. Bright scenery above a lone row can mimic the same change.
+A full stack of identical bright rows that scrolls remains invisible.
+
+An older row can lose its outline while still visible. If the stack shrinks without an arrival, the tracker
+keeps the newest rows when their text stays in place and each lost row has dimmed by more than 15% or by
+at least 26 luminance levels (10% of the full range). This prevents small differences between identical
+rows from ending a new drop before enough frames are available for OCR.
 
 The number of bright pixels across the list can rise sharply as the camera pans over stone. When the row count
 stays the same and the bottom two rows keep showing the same text, that rise alone cannot establish another copy.
-Both rows in both frames must match the previous bottom fingerprint within 0.02. A change in row count, a shift
+Both rows in both frames must match the previous bottom fingerprint within 0.05. A change in row count, a shift
 of the stack, displacement of fading text and arrivals established by the brightness ledger still count. In the
-Magaia examples those distances stayed below 0.016. This check can miss an identical arrival hidden
+first Magaia recording those distances stayed below 0.016. In the second they reached 0.031 as bright trim
+crossed the text. This check can miss an identical arrival hidden
 by a full stack if a change in the number of bright pixels was the only clue.
 
 Normal OCR selects three stable observations spaced 125 ms apart after the entrance delay. Up to two supplementary
@@ -270,6 +292,9 @@ and OCR correctly read the item on screen. These duplicates never appeared in th
 
 With the repeated-row and fade checks, the replay gives 2,089 normal results. It recognizes 2,041, ignores 47
 and leaves one conflicting quantity at batch 18587 for review. There are no "Capture too brief" entries.
+The outline check preserves every arrival and selected frame in this recording. Internal event IDs change
+when fewer background rows enter the tracker, and the two seven-helmet drops at 21439 and 21441 finish
+in the opposite order. Both are counted once.
 The four other Korean recordings and the Strong Sword recording give identical results to 0.2.1 with full OCR,
 including the selected frames. The Magaia rare results are also unchanged.
 
@@ -288,6 +313,29 @@ distance was 0.115 and their fingerprint distance was 0.302. The continuity chec
 five alignments the tracker produced no "Capture too brief" entries, down from two or three per alignment.
 At the two-pixel offsets one or two duplicate arrivals still passed. This experiment used detection and frame
 selection only. It does not measure live performance or establish the player's inventory total.
+
+### Second Magaia replay
+
+The 31-minute recording at the same settings has 29,734 paired frames at 16 FPS with no dropped batches.
+The live log contains 13 normal "Capture too brief" entries. Replaying from the start of the recording
+at `5a7484b` produced one additional brief entry at 8311 alongside a correctly counted helmet. The frame
+shows one row. All other normal arrivals, selected frames, items and quantities agreed with the log.
+
+With the outline and tracking changes, full OCR recognizes 1,533 normal drops, ignores 25 and leaves none
+for review. The rare result is unchanged. Frame review of the differences found the following.
+
+- At 21890, 37443 and 37450 the entire list was empty. At 27732 the existing stack was fading.
+- Six brief entries at 9900, 11104, 15295, 15391, 21533 and 32641 were real drops. Five further drops
+  at 9903, 13185, 22221, 27222 and 36167 were missing entirely. Each added four helmets.
+- At 11130, 23889 and 32654 a brief entry and a later reading belonged to one drop. Each now counts once
+  on arrival. Another drop starts at 8081, one frame after the floor first triggered the old detector.
+- The rows at 18783, 21849, 28644 and 30324 were already counted. Removing those duplicates and adding
+  the eleven recovered drops changes the helmet total from 7,080 to 7,108. The reading at 21845 now
+  needs two frames instead of three and still gives four helmets.
+
+The reviewed intervals in `scripts/fixtures/loot-roi-cases.json` cover both empty scenery and real drops
+over moving scenery. The review checked every changed result against the frames. It does not establish the
+full inventory total.
 
 ### Row panels
 
