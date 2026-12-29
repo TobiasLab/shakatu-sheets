@@ -134,29 +134,37 @@ fn clamp_offset(
 
 // The GTK capture phase precedes WebKit's pointerdown and the IPC round trip.
 // Buffer motion from the press, but only move a window for a confirmed handle.
-#[derive(Clone, Copy, Default)]
+#[derive(Default)]
 struct Motion {
     pressed: bool,
-    limits: Option<Rectangle>,
+    limits: Vec<Rectangle>,
     relative: Option<(f64, f64)>,
     local: (f64, f64),
 }
 
 impl Motion {
     fn add(&mut self, dx: f64, dy: f64) {
-        if self.pressed && (dx != 0.0 || dy != 0.0) {
-            let (x, y) = self.relative.get_or_insert((0., 0.));
-            *x += dx;
-            *y += dy;
-            // Relative events include travel past the desktop edge. Discard
-            // that excess so reversing direction follows the cursor again.
-            if let Some(bounds) = self.limits {
-                let left = f64::from(bounds.x());
-                let top = f64::from(bounds.y());
-                *x = x.clamp(left, left + f64::from(bounds.width()));
-                *y = y.clamp(top, top + f64::from(bounds.height()));
+        if !self.pressed || (dx == 0. && dy == 0.) {
+            return;
+        }
+        let (x, y) = self.relative.unwrap_or_default();
+        let (x, y) = (x + dx, y + dy);
+        // Relative events include travel past an edge. Project back onto the
+        // nearest output so gaps between monitors don't delay reversal.
+        let mut closest = (x, y);
+        let mut distance = f64::INFINITY;
+        for bounds in &self.limits {
+            let left = f64::from(bounds.x());
+            let top = f64::from(bounds.y());
+            let px = x.clamp(left, left + f64::from(bounds.width()));
+            let py = y.clamp(top, top + f64::from(bounds.height()));
+            let d = (x - px).powi(2) + (y - py).powi(2);
+            if d < distance {
+                distance = d;
+                closest = (px, py);
             }
         }
+        self.relative = Some(closest);
     }
 }
 
@@ -167,9 +175,9 @@ enum Placement {
 }
 
 impl Placement {
-    fn delta(self, motion: Motion, release: Option<(i32, i32)>) -> (i32, i32) {
-        // Never feed local motion back into a moving surface. The resize
-        // origin stays fixed, so local offsets are safe there as a fallback.
+    fn delta(self, motion: &Motion, release: Option<(i32, i32)>) -> (i32, i32) {
+        // GTK can delay local updates when the cursor outruns the grip.
+        // Only resize has a fixed origin, so it can use local release offsets.
         let (dx, dy) = match (self, motion.relative, release) {
             (Self::Resize(..), _, Some(delta)) => return delta,
             (_, Some(delta), _) => delta,
@@ -182,46 +190,48 @@ impl Placement {
 
 // One overlay, with GTK callbacks and synchronous commands on the same thread.
 thread_local! {
-    static MOTION: Cell<Motion> = Cell::default();
+    static MOTION: RefCell<Motion> = RefCell::default();
     static DRAG: RefCell<Option<(Placement, gtk::TickCallbackId)>> = const { RefCell::new(None) };
 }
 
 unsafe extern "C" {
     fn overlay_watch_pointer(
-        window: *mut gtk::gdk::ffi::GdkWindow,
+        window: *mut gtk::ffi::GtkApplicationWindow,
         motion: Option<extern "C" fn(f64, f64)>,
     );
 }
 
 extern "C" fn relative_motion(dx: f64, dy: f64) {
-    let mut motion = MOTION.get();
-    motion.add(dx, dy);
-    MOTION.set(motion);
+    MOTION.with_borrow_mut(|motion| motion.add(dx, dy));
 }
 
-fn motion_limits(window: &gtk::ApplicationWindow, x: f64, y: f64) -> Option<Rectangle> {
-    let output = monitor(window)?.geometry();
-    let display = window.display();
-    let desktop = (0..display.n_monitors())
-        .filter_map(|i| display.monitor(i))
-        .fold(output, |rect, monitor| rect.union(&monitor.geometry()));
+fn motion_limits(window: &gtk::ApplicationWindow, x: f64, y: f64) -> Vec<Rectangle> {
+    let Some(output) = monitor(window) else {
+        return Vec::new();
+    };
+    let output = output.geometry();
     let start_x = output.x() + window.layer_shell_margin(Edge::Left) + x.round() as i32;
     let start_y = output.y() + window.layer_shell_margin(Edge::Top) + y.round() as i32;
-    Some(Rectangle::new(
-        desktop.x() - start_x,
-        desktop.y() - start_y,
-        desktop.width(),
-        desktop.height(),
-    ))
+    let display = window.display();
+    (0..display.n_monitors())
+        .filter_map(|i| display.monitor(i))
+        .map(|monitor| {
+            let rect = monitor.geometry();
+            Rectangle::new(
+                rect.x() - start_x,
+                rect.y() - start_y,
+                rect.width(),
+                rect.height(),
+            )
+        })
+        .collect()
 }
 
 fn track_pointer(window: &gtk::ApplicationWindow) {
     window.connect_map(|window| {
-        if let Some(surface) = window.window() {
-            // GDK dispatches on the GTK thread. The listener is owned by
-            // this Wayland GdkWindow until unmap or surface destruction.
-            unsafe { overlay_watch_pointer(surface.as_ptr(), Some(relative_motion)) };
-        }
+        // The GTK window owns one registry across remaps. GDK dispatches
+        // relative motion on the GTK thread only while mapped.
+        unsafe { overlay_watch_pointer(window.as_ptr(), Some(relative_motion)) };
     });
     let gesture = gtk::GestureDrag::new(window);
     gesture.set_propagation_phase(gtk::PropagationPhase::Capture);
@@ -235,30 +245,23 @@ fn track_pointer(window: &gtk::ApplicationWindow) {
             pressed: true,
             limits: weak_window
                 .upgrade()
-                .and_then(|window| motion_limits(&window, x, y)),
+                .map(|window| motion_limits(&window, x, y))
+                .unwrap_or_default(),
             ..Motion::default()
         });
     });
     gesture.connect_drag_update(|_, x, y| {
-        MOTION.set(Motion {
-            local: (x, y),
-            ..MOTION.get()
-        });
+        MOTION.with_borrow_mut(|motion| motion.local = (x, y));
     });
     let weak_window = window.downgrade();
     gesture.connect_drag_end(move |_, _, _| {
         if let Some(window) = weak_window.upgrade() {
             restore_keyboard(&window);
         }
-        MOTION.set(Motion {
-            pressed: false,
-            ..MOTION.get()
-        });
+        MOTION.with_borrow_mut(|motion| motion.pressed = false);
     });
     window.connect_unmap(move |window| {
-        if let Some(surface) = window.window() {
-            unsafe { overlay_watch_pointer(surface.as_ptr(), None) };
-        }
+        unsafe { overlay_watch_pointer(window.as_ptr(), None) };
         gesture.reset();
         end_drag(window, None);
         MOTION.set(Motion::default());
@@ -278,10 +281,11 @@ fn begin_drag(window: &gtk::ApplicationWindow, placement: Placement) {
         && std::env::var_os("HYPRLAND_INSTANCE_SIGNATURE").is_none();
     let last = Cell::new((0, 0));
     let tick = window.add_tick_callback(move |window, _| {
-        let delta = placement.delta(MOTION.get(), None);
+        let (delta, pressed) =
+            MOTION.with_borrow(|motion| (placement.delta(motion, None), motion.pressed));
         if delta != last.replace(delta) {
             if keep_sway_focus
-                && MOTION.get().pressed
+                && pressed
                 && window.has_toplevel_focus()
                 && window.keyboard_mode() == KeyboardMode::OnDemand
             {
@@ -289,7 +293,7 @@ fn begin_drag(window: &gtk::ApplicationWindow, placement: Placement) {
             }
             apply(window, placement, delta);
         }
-        gtk::glib::ControlFlow::from(MOTION.get().pressed)
+        gtk::glib::ControlFlow::from(pressed)
     });
     DRAG.replace(Some((placement, tick)));
 }
@@ -298,7 +302,9 @@ fn end_drag(window: &gtk::ApplicationWindow, release: Option<(i32, i32)>) {
     if let Some((placement, tick)) = DRAG.take() {
         tick.remove();
         restore_keyboard(window);
-        let delta = release.map_or((0, 0), |delta| placement.delta(MOTION.get(), Some(delta)));
+        let delta = release.map_or((0, 0), |delta| {
+            MOTION.with_borrow(|motion| placement.delta(motion, Some(delta)))
+        });
         apply(window, placement, delta);
     }
 }
@@ -405,23 +411,56 @@ mod tests {
         };
         motion.add(0.25, -0.25);
         motion.add(0.5, -0.5);
-        assert_eq!(placement.delta(motion, None), (1, -1));
+        assert_eq!(placement.delta(&motion, None), (1, -1));
         motion.add(-0.75, 0.75);
         motion.pressed = false;
         motion.add(100., 100.);
-        assert_eq!(placement.delta(motion, Some((80, 25))), (0, 0));
+        assert_eq!(placement.delta(&motion, Some((80, 25))), (0, 0));
     }
 
     #[test]
     fn motion_past_the_desktop_edge_does_not_delay_reversal() {
         let mut motion = Motion {
             pressed: true,
-            limits: Some(gtk::gdk::Rectangle::new(-96, -44, 1440, 900)),
+            limits: vec![gtk::gdk::Rectangle::new(-96, -44, 1440, 900)],
             ..Motion::default()
         };
         motion.add(-350., 1200.);
         motion.add(140., -120.);
         assert_eq!(motion.relative, Some((44., 736.)));
+    }
+
+    #[test]
+    fn motion_into_a_gap_between_outputs_does_not_accumulate() {
+        // Start at (1900, 900) next to a shorter display on the right.
+        let mut motion = Motion {
+            pressed: true,
+            limits: vec![
+                gtk::gdk::Rectangle::new(-1900, -900, 1920, 1080),
+                gtk::gdk::Rectangle::new(20, -900, 1280, 720),
+            ],
+            ..Motion::default()
+        };
+        for _ in 0..50 {
+            motion.add(10., 0.);
+        }
+        motion.add(-5., 0.);
+        assert_eq!(motion.relative, Some((15., 0.)));
+        motion.add(0., -300.);
+        motion.add(100., 0.);
+        assert_eq!(motion.relative, Some((115., -300.)));
+    }
+
+    #[test]
+    fn resize_tracks_relative_motion_then_uses_the_fixed_origin_on_release() {
+        let motion = Motion {
+            local: (10., 15.),
+            relative: Some((200., 300.)),
+            ..Motion::default()
+        };
+        let size = Placement::Resize(360, 250);
+        assert_eq!(size.delta(&motion, None), (200, 300));
+        assert_eq!(size.delta(&motion, Some((199, 301))), (199, 301));
     }
 
     #[test]
@@ -433,10 +472,10 @@ mod tests {
         };
         let position = Placement::Move(24, 24);
         let size = Placement::Resize(360, 250);
-        assert_eq!(position.delta(motion, None), (0, 0));
-        assert_eq!(size.delta(motion, None), (12, -8));
+        assert_eq!(position.delta(&motion, None), (0, 0));
+        assert_eq!(size.delta(&motion, None), (12, -8));
         for placement in [position, size] {
-            assert_eq!(placement.delta(motion, Some((14, -9))), (14, -9));
+            assert_eq!(placement.delta(&motion, Some((14, -9))), (14, -9));
         }
     }
 

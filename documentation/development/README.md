@@ -285,7 +285,10 @@ pointer support, the overlay should follow the cursor during the drag and stay p
 it moves on release. Resize from the bottom right and check that the top left stays fixed, including at output edges.
 Check both handles with arrows and Shift, Escape during a drag, and keyboard focus after release or cancellation.
 On Sway 1.9 a margin change can move keyboard focus away, so refocus the handle before testing another arrow key.
-The display button cycles monitors.
+Test the display button and drag along an exposed edge next to a shorter monitor. Reverse direction and check that
+the overlay follows the pointer back without a pause once the pointer returns to the grabbed spot. If Hyprland
+animates the overlay behind the pointer, try the [overlay layer rule](../../README.md#hyprland-overlay-dragging).
+
 Hover each header button and check that the whole overlay stays drawn
 (the transparent overlay failed this on WebKitGTK 2.54 with NVIDIA). Check different monitor scales, hiding/reopening,
 timer controls, that Settings shows no opacity control on Linux, and capture regions (the visible overlay must not obscure loot being recognized). Verify compositor shortcuts remain
