@@ -6,9 +6,9 @@ reference](README.md) describes what each screen does; this file describes how i
 ## The idea
 
 The main window usually sits on a second monitor while the user grinds, and is read from arm's length in a glance.
-The compact session overlay is the reference for everything else: numbers carry the screen, labels are small and
-quiet, item icons are the only imagery, and nothing is decorated. It is a neutral professional tool. Game identity comes
-from the data (item icons, spot names), never from theming, textures, fantasy fonts, or ornaments.
+The main window and [session overlay](#the-session-overlay) share a visual hierarchy. Numbers carry the screen,
+labels are small and quiet, and the game’s identity comes from item icons and spot names. The desk has room for
+editing and analysis. The overlay keeps the selected readouts visible over the game and leaves configuration in Settings.
 
 Four principles decide most questions:
 
@@ -37,8 +37,8 @@ These are the failure modes of earlier redesigns. Treat any of them as a bug.
 
 ## Foundations
 
-All tokens live in `src/index.css`. Use tokens, never raw colors, in component CSS (the capture preview overlays, which
-draw on a black video frame, are the only exception).
+Use the theme tokens in `src/index.css` for component colors. Fixed contrast colors are reserved for capture guides
+drawn over video and the white-on-dark quantity badges drawn over item artwork.
 
 ### Type
 
@@ -93,8 +93,8 @@ Two themes, dark (default) and light, share the same token names. Every new toke
   rounded pills only for counts and status chips.
 - Borders are 1px. Selection is shown with `--surface-raised` plus a 2px inset edge (`box-shadow: inset 2px 0 var(--gold)`),
   never with a thick border.
-- Item icons sit in a `--tile-background` square with a 1px `--line-strong` border: 44px in inventory tiles, 28–32px in
-  lists and tables.
+- In the main window, item icons sit in a `--tile-background` square with a 1px `--line-strong` border. Use 44px in
+  inventory tiles and 28–32px in lists and tables. The overlay preview follows the pop-out’s own sizing.
 
 ### Motion
 
@@ -127,9 +127,10 @@ Two themes, dark (default) and light, share the same token names. Every new toke
   market price table (a price line per row on a shared time axis), rare drop table
   (with a tick strip per item, drawn like the comparison bars), and rare drop log.
   The receipt's figures row ends with the session trend when net samples exist.
-- **Settings:** a sticky section index beside open sections; each section has a label column (up to 200px) and a form
-  column (up to 570px). The consumable preset table may use the form column's full width, and takes the whole section
-  width while the window is too narrow for it beside the section index (about 1000–1110px).
+- **Settings** has a sticky section index beside open sections. Each section has a label column up to 200px wide.
+  Most forms use up to 570px of the remaining space. The consumable preset table and overlay editor can use the
+  full form column. The table spans the section when space beside the index is tight (about 1000–1110px).
+  The overlay editor spans the section at window widths of 1240px or less.
 - **Capture setup:** inside the strip only image frames are bordered (the live preview and the two crop previews);
   the controls sit directly on the strip. The strip's buttons stay beside its title and wrap below it only when they
   do not fit.
@@ -205,18 +206,55 @@ the active marker turns its stem to the accent and its value to strong text.
 
 ## The session overlay
 
-The overlay and its Settings preview share a panel and theme tokens. Pace emphasizes silver per hour in gold, with
-session net and trash per hour below. Strip fits the timer and earnings in one row by default. Drops pairs each item
-with its quantity and hourly rate. Keep the drag handle and close action available in every layout.
-Use tabular numbers, 11px secondary labels and 48px icon tiles with the quantity badge over the lower right corner.
-Badges abbreviate counts of 100,000 or more. Tooltips and accessible names retain exact counts.
-When enabled, a warning pill in the header shows the Needs attention count only while reviews are pending.
+See [layout defaults and screenshots](README.md#session-overlay). Use the same panel in the pop-out and its
+Settings preview. Both inherit the app’s typeface, tabular figures, theme and status colors. The following sizes
+apply only to the overlay and its preview.
+
+### Readouts and drops
+
+- Use 11px secondary labels. Give silver per hour the gold accent. In Pace, scale the rate from 22–30px and the
+  timer from 16–21px with the panel width. Strip and Drops use a 20px rate and 16px timer.
+- Keep icon tiles at 48×48px with a 46px image. Place the bold 11px quantity on a dark badge over the lower right
+  of the image. Abbreviate counts from 100,000 upward. Keep the exact count in the tooltip and accessible name.
+- Use 24px icons in Rows and in the item chooser. In Rows, truncate long names with an ellipsis and right-align
+  quantities and hourly rates. For both Icons and Rows, use the first two letters of the name if artwork is missing.
+- Show up to one decimal for item and trash rates below 10 and whole numbers from 10 upward. Shorten silver amounts
+  to at most two decimal places and keep the full amount in the tooltip and accessible name.
+
+### Optional content and empty states
+
+Keep the drag handle and close button available in every layout. Hide a readout and its label together so the
+remaining readouts can use the space. The timer and its controls share one switch. In Strip, the optional grind
+spot sits above the readouts.
+
+| Condition | Presentation |
+| --- | --- |
+| Waiting for the first session snapshot | Keep the header and show “Waiting for the current session…” |
+| No elapsed time | Show `—` for hourly rates. A measured zero displays as `0`. |
+| Timer enabled | Use a green dot while running, “Paused” while paused and no timer button after finishing. |
+| Review count enabled | Show a warning pill only when at least one capture needs attention. |
+| Drops set to Off | Omit the list, column headings and empty message. |
+| Icons or Rows with no drops | Show “No drops yet”. Expenses do not count as drops. |
+| Every collected item filtered out | Show “All drops hidden”. Keep the enabled session metrics unchanged. |
+
+### Sizing and reflow
+
+The minimum window size is 320×64 logical pixels. Fit the height to the content up to 480px. During automatic
+sizing, allow up to 180px for icons or 190px for rows, then scroll the list independently. Refit when readouts
+wrap or the visible item count changes. A manual resize takes priority until the layout or its options change.
+Hiding and reopening the window preserves placement within the same app run.
+
+At panel widths of 340px or less, tighten gaps and numeric columns while keeping icon tiles full size.
+In Pace windows up to 196px tall with secondary metrics and visible icons, reduce vertical spacing and use a
+22px rate. In Settings, stack the preview above the switches when the editor itself is 625px wide or narrower.
 
 ## Reviewing a UI change
 
 Before calling a UI change done:
 
 1. Render it in the running app at 1440×900, at about 900px wide, and at 640px wide, in both themes.
+   For overlay changes, also check each preset at its starting width and at 320px. Try a long item name, a six-digit
+   quantity, an empty list and a manually resized window.
 2. Check it against [What not to do](#what-not-to-do): no nested boxes, no second accent, no explanatory prose.
 3. Confirm that the most important value on the screen is the most prominent thing on it.
 4. Check keyboard access and focus order; confirm nothing scrolls horizontally.

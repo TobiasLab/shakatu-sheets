@@ -49,8 +49,58 @@ dark.
   receipt shows the session trend beside its figures, with the same switch and readout as the desk; sessions
   created before net samples were recorded (migration 5) show no trend rather than a straight line.
 - **Settings.** A sticky section index sits beside open sections. Each section has a label column and a form column.
-  Appearance previews each overlay layout and lets users select metrics, drop presentation and individual items.
+  Appearance includes the [session overlay](#session-overlay) editor and preview.
   Items holds the ignored items and the items added at every grind spot (name and unit price).
+
+## Session overlay
+
+Choose **Pop out session** on the Grind desk. Closing the pop-out hides it while the session continues.
+The examples below show the same synthetic session on Wayland with layer-shell, where the monitor button moves
+the overlay to the next display and the lower-right grip resizes it.
+
+### Layout defaults
+
+All three layouts start with **Silver / hour**, **Session net** and **Timer & controls** enabled.
+Starting widths are in logical pixels. See the [overlay design rules](design-language.md#the-session-overlay)
+for resizing and empty states.
+
+**Pace** (360px) is the initial layout. It adds the grind spot, review count, trash per hour and drop icons.
+The large gold figure makes it easy to check earnings at a glance.
+
+<img src="../screenshots/overlay.png" width="360" alt="Pace with silver per hour beside the timer, secondary metrics below and six drop icons with lower-right counts">
+
+**Strip** (428px) keeps just the three shared readouts in a single row. Drops are off. The default strip is 64px tall.
+
+<img src="../screenshots/overlay-strip.png" width="428" alt="Strip with silver per hour, net silver and the running timer in one row">
+
+**Drops** (364px) adds the grind spot, review count and a list of items. Each row shows the quantity collected
+and the hourly rate for that item. **Trash / hour** is off by default.
+
+<img src="../screenshots/overlay-drops.png" width="364" alt="Drops with earnings and time above six item rows, each with a quantity and hourly rate">
+
+### Customization
+
+In **Settings → Appearance → Session overlay**, select a layout to activate it. Changes appear immediately in the
+preview and in an open pop-out. The app remembers the active layout and each layout’s switches, drop view and hidden
+items across restarts. **Sample preview** uses example drops when the session is idle with no time or entries.
+**Live preview** uses the current session. The preview is read-only.
+
+<img src="../screenshots/overlay-settings.png" width="760" alt="Light theme editor with Pace selected, six switches, Off, Icons and Rows choices, and a live preview">
+
+Choose **Icons** or **Rows** to enable **Choose items**. All items start visible. Hiding a name affects that layout
+across grind spots. Recognition, the Grind desk, earnings and trash per hour still include the hidden items.
+The chooser keeps at least one item selected. Use **Off** to hide the entire list. At least one metric or the
+drop list must remain visible.
+
+<details>
+<summary>Example with two items hidden</summary>
+
+Black Stone and Abyssal Essence are hidden. Four of the six collected items remain visible and session net stays
+at 1.45B. The selection count covers all items in the chooser, including those that have yet to drop.
+
+<img src="../screenshots/overlay-items.png" width="760" alt="Visible drops with Black Stone and Abyssal Essence switched off, 26 of 28 items selected and four icons in the preview">
+
+</details>
 
 ## Sessions and prices
 
