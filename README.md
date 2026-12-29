@@ -98,6 +98,22 @@ compositors that support the layer-shell protocol.
 On Windows, play BDO in borderless mode and pick either your monitor or the BDO window in the capture picker. Exclusive
 fullscreen and HDR are not supported.
 
+### Hyprland overlay dragging
+
+If the session overlay trails the pointer during a drag or resize, Hyprland may be animating each position change.
+On Hyprland 0.55 or newer with Lua, add this [layer rule](https://wiki.hypr.land/configuring/core/rules/layer-rules/)
+to `~/.config/hypr/hyprland.lua`:
+
+```lua
+hl.layer_rule({
+    match = { namespace = "^shakatu-session-overlay$" },
+    no_anim = true,
+})
+```
+
+Run `hyprctl reload`, then hide and reopen the overlay. This disables animations only for the session overlay,
+including its opening and closing animations. It still stays above fullscreen games.
+
 ## Live loot recognition
 
 Live recognition reads the loot notifications at the side of your screen. It currently needs:
@@ -155,15 +171,15 @@ Fedora or Arch); on older distributions, build from source.
 - [Rust](https://rustup.rs) 1.98.0 (installed automatically from `rust-toolchain.toml`)
 - The [Tauri prerequisites](https://v2.tauri.app/start/prerequisites/) for your platform
 
-**Linux** also needs GTK Layer Shell 0.6 or later, the PipeWire development headers, and Clang:
+**Linux** also needs GTK Layer Shell 0.6 or later, Wayland development tools and protocols, PipeWire headers, and Clang:
 
 ```sh
 # Debian / Ubuntu
-sudo apt install libgtk-layer-shell-dev libpipewire-0.3-dev clang
+sudo apt install libgtk-layer-shell-dev libwayland-dev wayland-protocols libpipewire-0.3-dev clang
 # Fedora
-sudo dnf install gtk-layer-shell-devel pipewire-devel clang
+sudo dnf install gtk-layer-shell-devel wayland-devel wayland-protocols-devel pipewire-devel clang
 # Arch
-sudo pacman -S gtk-layer-shell pipewire clang
+sudo pacman -S gtk-layer-shell wayland wayland-protocols pipewire clang
 ```
 
 **Windows** needs Visual Studio 2022 Build Tools with *Desktop development with C++*, CMake, NASM, and WebView2. See
