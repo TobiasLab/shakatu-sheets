@@ -101,11 +101,17 @@ as a layer-shell `Overlay` surface before realization. This selects the composit
 surfaces, without reserving screen space or requesting keyboard focus when opened. Keyboard focus is on demand
 when supported by the protocol. X11/XWayland and unsupported Wayland compositors retain the standard utility window;
 that fallback cannot guarantee visibility over fullscreen games.
-Layer surfaces use top/left margins rather than desktop window positions. Dragging the header or bottom-right resize
-handle applies the gesture on release, avoiding surface-local pointer feedback while moving. Arrow keys on either
-handle move/resize in 16-pixel steps (64 with Shift); Escape cancels an active drag. A display button cycles outputs.
-Placement is clamped to the current output, and the usual show/hide, snapshots, timer requests and opacity stay shared.
-Drag its header to move it; the close button hides it, preserving its position until the app exits.
+Layer surfaces use top/left margins. GTK tracks the press before WebKit delivers it to React, which identifies the
+handle and sends the start and end of the gesture. The Linux overlay uses the accelerated deltas from Wayland's
+[relative pointer](https://wayland.app/protocols/relative-pointer-unstable-v1) on the existing GDK connection.
+GTK applies accumulated movement or resize once per frame. This avoids feedback from moving the origin of surface-local
+coordinates. Without relative events the window moves on release. Resizing can still use local offsets because the
+top-left corner stays fixed. The bottom-right grip stops at the current output edge. The display button cycles outputs.
+
+Arrow keys on a focused handle move or resize in 16-pixel steps (64 with Shift). Escape restores the original geometry.
+Sway can drop on-demand focus on a margin change. During live placement only, an already focused layer temporarily
+uses exclusive keyboard mode so Escape reaches it. GTK restores on-demand mode on release or cancellation, including
+when the overlay is hidden. The close button hides the overlay and preserves its placement until the app exits.
 The main window sends session, theme, opacity, timer-availability, and pending-review-count snapshots through targeted Tauri events only while the overlay is shown.
 A ready handshake and show/hide lifecycle events synchronize the latest snapshot on opening or reloading.
 Both close paths publish the visibility event; listeners confirm native visibility without polling. The overlay renders these snapshots without loading or saving sessions or fetching prices,

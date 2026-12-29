@@ -19,6 +19,7 @@ import { SettingsView } from "./views/Settings/Settings";
 import { loadOverlayOpacity, requestOverlayTimer, saveOverlayOpacity } from "./api/sessionOverlay";
 import { SessionOverlay } from "./components/SessionOverlay/SessionOverlay";
 import { createEntry } from "./domain/session";
+import { emptyItemLists } from "./domain/itemLists";
 import "./index.css";
 
 document.documentElement.dataset.window = "session-overlay";
@@ -61,7 +62,7 @@ function Harness() {
     window.showSettings = setSettingsVisible;
     window.openOverlay = overlay.openOverlay;
     return <><p id="publisher-error">{overlay.error}</p>
-        {settingsVisible && <SettingsView selfImprovement={selfImprovement} marketController={marketController} lootFont={lootFont} theme={themeSetting} spotPreferences={{ value: { favorites: [], recent: [] }, loaded: true, saving: false, error: "", failedTo: null, update: async () => {}, retry: () => {}, flush: async () => {} }} onOpenCapture={() => {}} overlayOpacity={opacity} />}
+        {settingsVisible && <SettingsView itemLists={{ ...themeSetting, value: emptyItemLists }} selfImprovement={selfImprovement} marketController={marketController} lootFont={lootFont} theme={themeSetting} spotPreferences={{ value: { favorites: [], recent: [] }, loaded: true, saving: false, error: "", failedTo: null, update: async () => {}, retry: () => {}, flush: async () => {} }} onOpenCapture={() => {}} overlayOpacity={opacity} />}
         <SessionOverlay /></>;
 }
 ReactDOM.createRoot(document.getElementById("root")).render(<React.StrictMode><Harness /></React.StrictMode>);
@@ -415,7 +416,7 @@ try {
                 buttons: 1,
                 clickCount: 1,
             });
-            await until('document.querySelector("main [role=status]")?.textContent.includes("Release to move")');
+            await until('document.querySelector("main [role=status]")?.textContent.includes("Moving")');
             await send("Input.dispatchKeyEvent", {
                 type: "keyDown",
                 key: "ArrowRight",
@@ -435,11 +436,10 @@ try {
                 button: "left",
                 buttons: 1,
             });
-            assert.equal(
-                await evaluate('window.__calls.filter(c => c.command === "adjust_session_overlay").length'),
-                0,
-                "Dragging and arrow keys must leave placement unchanged until release",
-            );
+            const adjustments = () =>
+                evaluate('window.__calls.filter(c => c.command === "adjust_session_overlay").map(c => c.args)');
+            const beginMove = { action: "beginMove", dx: 0, dy: 0 };
+            assert.deepEqual(await adjustments(), [beginMove], "Start native dragging immediately and ignore arrows");
             await send("Input.dispatchMouseEvent", {
                 type: "mouseReleased",
                 x: rect.x + 80,
@@ -448,12 +448,7 @@ try {
                 buttons: 0,
                 clickCount: 1,
             });
-            await until('window.__calls.some(c => c.command === "adjust_session_overlay")');
-            assert.deepEqual(await evaluate('window.__calls.find(c => c.command === "adjust_session_overlay").args'), {
-                action: "move",
-                dx: 80,
-                dy: 40,
-            });
+            assert.deepEqual(await adjustments(), [beginMove, { action: "finish", dx: 80, dy: 40 }]);
             await evaluate("window.__calls=[]");
             await send("Input.dispatchMouseEvent", {
                 type: "mousePressed",
@@ -462,7 +457,7 @@ try {
                 buttons: 1,
                 clickCount: 1,
             });
-            await until('document.querySelector("main [role=status]")?.textContent.includes("Release to move")');
+            await until('document.querySelector("main [role=status]")?.textContent.includes("Moving")');
             await evaluate(
                 `document.querySelector('main header button').dispatchEvent(new KeyboardEvent('keydown', {key: 'Escape', bubbles: true}));`,
             );
@@ -474,17 +469,40 @@ try {
                 buttons: 0,
                 clickCount: 1,
             });
-            assert.equal(
-                await evaluate('window.__calls.filter(c => c.command === "adjust_session_overlay").length'),
-                0,
-                "Escape cancels placement",
-            );
+            assert.deepEqual(await adjustments(), [beginMove, { action: "cancel", dx: 0, dy: 0 }]);
+            await evaluate("window.__calls=[]");
+            const grip = await evaluate(`(() => {
+                const r = document.querySelector('[aria-label="Resize overlay"]').getBoundingClientRect();
+                return {x: r.x + 12, y: r.y + 12};
+            })()`);
+            await send("Input.dispatchMouseEvent", {
+                type: "mousePressed",
+                ...grip,
+                button: "left",
+                buttons: 1,
+                clickCount: 1,
+            });
+            const beginResize = { action: "beginResize", dx: 0, dy: 0 };
+            assert.deepEqual(await adjustments(), [beginResize]);
+            await send("Input.dispatchMouseEvent", {
+                type: "mouseReleased",
+                x: grip.x - 34,
+                y: grip.y - 20,
+                button: "left",
+                buttons: 0,
+                clickCount: 1,
+            });
+            assert.deepEqual(await adjustments(), [beginResize, { action: "finish", dx: -34, dy: -20 }]);
             await evaluate(
                 `document.querySelector('[aria-label="Resize overlay"]').dispatchEvent(new KeyboardEvent('keydown', {key: 'ArrowRight', bubbles: true}));`,
             );
             await until(
                 'window.__calls.some(c => c.command === "adjust_session_overlay" && c.args.action === "resize" && c.args.dx === 16)',
             );
+            await evaluate(
+                `document.querySelector("main header button").dispatchEvent(new KeyboardEvent("keydown", {key: "ArrowUp", shiftKey: true, bubbles: true}));`,
+            );
+            assert.deepEqual((await adjustments()).at(-1), { action: "move", dx: 0, dy: -64 });
             await evaluate(`document.querySelector('[aria-label="Move overlay to next display"]').click()`);
             await until(
                 'window.__calls.some(c => c.command === "adjust_session_overlay" && c.args.action === "nextMonitor")',

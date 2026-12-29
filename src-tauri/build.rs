@@ -54,7 +54,53 @@ const COMMANDS: &[&str] = &[
     "log_debug_roi_ocr_issue",
 ];
 
+#[cfg(target_os = "linux")]
+fn build_relative_pointer() {
+    use std::{env, path::PathBuf, process::Command};
+
+    let out = PathBuf::from(env::var_os("OUT_DIR").unwrap());
+    let protocols = pkg_config::get_variable("wayland-protocols", "pkgdatadir")
+        .expect("install wayland-protocols to build the session overlay");
+    let xml =
+        PathBuf::from(protocols).join("unstable/relative-pointer/relative-pointer-unstable-v1.xml");
+    println!("cargo:rerun-if-changed={}", xml.display());
+    println!("cargo:rerun-if-changed=src/relative_pointer.c");
+    for (mode, file) in [
+        ("client-header", "relative-pointer.h"),
+        ("private-code", "relative-pointer.c"),
+    ] {
+        let status = Command::new("wayland-scanner")
+            .arg(mode)
+            .arg(&xml)
+            .arg(out.join(file))
+            .status()
+            .expect("run wayland-scanner");
+        assert!(
+            status.success(),
+            "wayland-scanner failed to generate {file}"
+        );
+    }
+    let gdk = pkg_config::Config::new()
+        .cargo_metadata(false)
+        .probe("gdk-wayland-3.0")
+        .unwrap();
+    let wayland = pkg_config::probe_library("wayland-client").unwrap();
+    cc::Build::new()
+        .flag("-Wno-unused-parameter")
+        .includes(gdk.include_paths)
+        .includes(wayland.include_paths)
+        .include(&out)
+        .file(out.join("relative-pointer.c"))
+        .file("src/relative_pointer.c")
+        .compile("overlay_pointer");
+}
+
 fn main() {
+    #[cfg(target_os = "linux")]
+    if std::env::var("CARGO_CFG_TARGET_OS").as_deref() == Ok("linux") {
+        build_relative_pointer();
+    }
+
     tauri_build::try_build(
         tauri_build::Attributes::new()
             .app_manifest(tauri_build::AppManifest::new().commands(COMMANDS)),

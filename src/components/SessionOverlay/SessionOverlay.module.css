@@ -25,7 +25,7 @@
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
-    cursor: move;
+    cursor: grab;
     user-select: none;
     touch-action: none;
 }
@@ -196,14 +196,27 @@
 }
 .ResizeHandle {
     position: fixed;
-    right: 2px;
-    bottom: 2px;
-    padding: 2px;
+    right: 0;
+    bottom: 0;
+    width: 24px;
+    height: 24px;
+    display: grid;
+    place-items: end;
+    padding: 3px 4px;
     border: 0;
     background: none;
     color: var(--text-soft);
     cursor: nwse-resize;
     touch-action: none;
+}
+.DragHandle[data-dragging="true"] {
+    cursor: grabbing;
+    color: var(--gold);
+    background: var(--hover);
+}
+.ResizeHandle:hover,
+.ResizeHandle:active {
+    color: var(--gold);
 }
 .PlacementHint {
     position: fixed;

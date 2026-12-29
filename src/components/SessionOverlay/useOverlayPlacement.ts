@@ -1,42 +1,43 @@
 import { type KeyboardEvent, type PointerEvent, useRef, useState } from "react";
 import { adjustSessionOverlay } from "../../api/sessionOverlay";
 
-// Keep the surface stationary during the gesture: Wayland does not expose
-// global pointer coordinates. Applying the delta on release avoids feedback
-// between moving the surface and the pointer's surface-local coordinates.
 export function useOverlayPlacement(action: "move" | "resize", onError: (error: string) => void) {
     const gesture = useRef<{ id: number; x: number; y: number } | null>(null);
     const [active, setActive] = useState(false);
+    const send = (operation: Parameters<typeof adjustSessionOverlay>[0], dx = 0, dy = 0) => {
+        void adjustSessionOverlay(operation, dx, dy).catch((error) => onError(String(error)));
+    };
     const cancel = () => {
+        if (!gesture.current) return;
+        send("cancel");
         gesture.current = null;
         setActive(false);
-    };
-    const apply = (dx: number, dy: number) => {
-        if (dx || dy) void adjustSessionOverlay(action, dx, dy).catch((error) => onError(String(error)));
     };
     return {
         active,
         onPointerDown(event: PointerEvent<HTMLButtonElement>) {
-            if (event.button !== 0) return;
+            if (event.button !== 0 || !event.isPrimary || gesture.current) return;
             event.preventDefault();
             event.currentTarget.focus();
             event.currentTarget.setPointerCapture(event.pointerId);
             gesture.current = { id: event.pointerId, x: event.clientX, y: event.clientY };
+            send(action === "move" ? "beginMove" : "beginResize");
             setActive(true);
         },
         onPointerUp(event: PointerEvent<HTMLButtonElement>) {
             const start = gesture.current;
             if (!start || start.id !== event.pointerId) return;
-            cancel();
+            gesture.current = null;
+            setActive(false);
             if (event.currentTarget.hasPointerCapture(event.pointerId))
                 event.currentTarget.releasePointerCapture(event.pointerId);
-            apply(event.clientX - start.x, event.clientY - start.y);
+            send("finish", event.clientX - start.x, event.clientY - start.y);
         },
-        onPointerCancel() {
-            cancel();
+        onPointerCancel(event: PointerEvent<HTMLButtonElement>) {
+            if (gesture.current?.id === event.pointerId) cancel();
         },
-        onLostPointerCapture() {
-            cancel();
+        onLostPointerCapture(event: PointerEvent<HTMLButtonElement>) {
+            if (gesture.current?.id === event.pointerId) cancel();
         },
         onKeyDown(event: KeyboardEvent<HTMLButtonElement>) {
             if (event.key === "Escape") {
@@ -52,7 +53,7 @@ export function useOverlayPlacement(action: "move" | "resize", onError: (error: 
             };
             if (delta[event.key]) {
                 event.preventDefault();
-                if (!gesture.current) apply(...delta[event.key]);
+                if (!gesture.current) send(action, ...delta[event.key]);
             }
         },
     };
