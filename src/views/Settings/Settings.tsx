@@ -5,6 +5,7 @@ import { Feedback } from "../../components/Feedback/Feedback";
 import { FormField } from "../../components/FormField/FormField";
 import { GrindSpotPicker } from "../../components/GrindSpotPicker/GrindSpotPicker";
 import type { SpotPreferences } from "../../components/GrindSpotPicker/preferences";
+import type { OverlayLayouts } from "../../components/SessionOverlay/overlayLayouts";
 import type { ItemLists } from "../../domain/itemLists";
 import type { SessionState } from "../../domain/session";
 import { formatTimestamp } from "../../format";
@@ -14,6 +15,7 @@ import type { useSelfImprovement } from "../../hooks/useSelfImprovement";
 import { isLootFont, type LootFont } from "../../recognition/lootFont";
 import { GarmothConnectionSettings } from "./GarmothConnectionSettings";
 import { ItemListSettings } from "./ItemListSettings";
+import { OverlaySettings } from "./OverlaySettings";
 import { SelfImprovementSettings } from "./SelfImprovementSettings";
 import styles from "./Settings.module.css";
 
@@ -36,6 +38,9 @@ export function SettingsView({
     spotPreferences,
     itemLists,
     onOpenCapture,
+    overlayLayouts,
+    layerShell,
+    pendingReviews,
     overlayOpacity,
     lootFont,
     debugRoiSamples,
@@ -58,6 +63,9 @@ export function SettingsView({
     spotPreferences: PersistedSetting<SpotPreferences>;
     itemLists: PersistedSetting<ItemLists>;
     onOpenCapture: () => void;
+    layerShell: boolean;
+    overlayLayouts: PersistedSetting<OverlayLayouts>;
+    pendingReviews: number;
     overlayOpacity: PersistedSetting<number> | null;
     lootFont: PersistedSetting<LootFont>;
     /** Development builds only. */
@@ -246,6 +254,15 @@ export function SettingsView({
                                     </>
                                 )}
                             </div>
+                            <OverlaySettings
+                                setting={overlayLayouts}
+                                layerShell={layerShell}
+                                session={session}
+                                generalItems={itemLists.value.generalItems}
+                                pendingReviews={pendingReviews}
+                                opacity={overlayOpacity?.value ?? 100}
+                            />
+                            <SettingError setting={overlayLayouts} />
                         </section>
                         <section id="capture-preferences" className="panel" aria-labelledby="capture-preferences-title">
                             <div className="panel-heading">

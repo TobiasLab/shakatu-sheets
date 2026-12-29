@@ -255,8 +255,8 @@ alone is insufficient. Its persistence check allows the real one-minute autosave
 A headless environment without those tools cannot establish native Linux or Windows UI correctness.
 
 `node scripts/smoke-session-overlay.mjs` runs the actual overlay and Settings components with synthetic native events.
-It checks visibility, timer controls, snapshot publication, opacity, and preferences; item assertions are scoped to the
-overlay so hidden catalogs in Settings cannot affect counts. This browser harness does not replace native drag, DPI,
+It checks visibility, timer controls, snapshot publication, opacity, layout changes, fitting, preview, item filtering
+and save retries. Item assertions are scoped to the overlay so the Settings preview cannot affect counts. This browser harness does not replace native drag, DPI,
 always-on-top, or game-capture verification. The harness prints snapshot and formatting counts for 0, 30, and 300 items.
 `BASELINE=1` skips the performance and later behavior assertions, and `SESSION_PERF_ROOT=/path/to/checkout` serves
 another checkout's sources, so an older build can be measured with the same harness.
@@ -289,6 +289,9 @@ Test the display button and drag along an exposed edge next to a shorter monitor
 the overlay follows the pointer back without a pause once the pointer returns to the grabbed spot. If Hyprland
 animates the overlay behind the pointer, try the [overlay layer rule](../../README.md#hyprland-overlay-dragging).
 
+Switch between Pace, Strip and Drops in Settings → Appearance. Check that the window fits each layout, including
+near a display edge. Resize manually, add loot and check that the chosen size holds. Hide an item and check that
+earnings remain unchanged. Restart and check that each layout retains its settings.
 Hover each header button and check that the whole overlay stays drawn
 (the transparent overlay failed this on WebKitGTK 2.54 with NVIDIA). Check different monitor scales, hiding/reopening,
 timer controls, that Settings shows no opacity control on Linux, and capture regions (the visible overlay must not obscure loot being recognized). Verify compositor shortcuts remain

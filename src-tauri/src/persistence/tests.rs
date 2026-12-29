@@ -511,6 +511,38 @@ fn restricts_local_database_permissions() {
 }
 
 #[test]
+fn overlay_layouts_keep_independent_options_and_reject_invalid_changes() {
+    use super::overlay::{load_layouts, save_layouts, OverlayLayouts};
+    let mut connection = database();
+    assert!(load_layouts(&connection).unwrap().is_none());
+    let options = serde_json::json!({
+        "spot": true, "timer": false, "rate": true, "net": false, "trash": false,
+        "reviews": true, "loot": "icons", "hiddenItems": ["Black Stone"]
+    });
+    let mut settings =
+        serde_json::json!({"active":"strip", "pace":options, "strip":options, "drops":options});
+    settings["strip"]["loot"] = "off".into();
+    settings["drops"]["loot"] = "rows".into();
+    let decode = |value| serde_json::from_value::<OverlayLayouts>(value);
+    save_layouts(&mut connection, &decode(settings.clone()).unwrap()).unwrap();
+    for (field, invalid) in [
+        ("rate", serde_json::json!(false)),
+        ("hiddenItems", serde_json::json!([""])),
+        ("hiddenItems", serde_json::json!(["X", "X"])),
+    ] {
+        let mut changed = settings.clone();
+        changed["strip"][field] = invalid;
+        assert!(save_layouts(&mut connection, &decode(changed).unwrap()).is_err());
+    }
+    assert_eq!(
+        serde_json::to_value(load_layouts(&connection).unwrap()).unwrap(),
+        settings
+    );
+    settings["active"] = "unknown".into();
+    assert!(decode(settings).is_err());
+}
+
+#[test]
 fn overlay_opacity_persists_and_rejects_invalid_values() {
     use super::overlay::{load_overlay_opacity_setting, save_overlay_opacity_setting};
 

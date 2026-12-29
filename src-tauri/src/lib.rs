@@ -74,6 +74,8 @@ pub fn run() {
         persistence::loot_font::load_loot_font,
         persistence::loot_font::save_loot_font,
         persistence::quantity_learning::quantity_learning,
+        persistence::overlay::load_overlay_layouts,
+        persistence::overlay::save_overlay_layouts,
         persistence::overlay::load_overlay_opacity,
         persistence::overlay::save_overlay_opacity,
         persistence::preferences::load_theme,

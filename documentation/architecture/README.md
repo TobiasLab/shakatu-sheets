@@ -120,23 +120,33 @@ the drag. Only Sway (`SWAYSOCK` present and `HYPRLAND_INSTANCE_SIGNATURE`
 absent) gets a workaround for losing focus when margins change. There, an already focused overlay temporarily
 uses exclusive keyboard mode during live placement so Escape reaches it. GTK restores on-demand mode on release,
 cancellation or hide. The close button hides the overlay and preserves its placement until the app exits.
-The main window sends session, theme, opacity, timer-availability, and pending-review-count snapshots through targeted Tauri events only while the overlay is shown.
+The main window sends the session, theme, opacity, active layout and options, timer availability and pending review
+count through targeted Tauri events only while the overlay is shown.
 A ready handshake and show/hide lifecycle events synchronize the latest snapshot on opening or reloading.
 Both close paths publish the visibility event; listeners confirm native visibility without polling. The overlay renders these snapshots without loading or saving sessions or fetching prices,
 and does not start capture. Its timer derives elapsed time from session timestamps independently of main-window visibility.
-Net silver/hour uses the same tax and expense calculation as the session summary. Item badges combine quantities
-by name across prices and sources, exclude expenses, and show compact large counts with exact totals in tooltips.
+Net silver/hour uses the same tax and expense calculation as the session summary. Items combine quantities by name
+across prices and sources and exclude expenses. The display filter runs after aggregation. It leaves session earnings,
+trash per hour, recognition and the main session list unchanged. Rows show quantities and rates per elapsed hour.
 Custom items without a profile icon display their first two letters. Finishing or resetting a session updates the overlay.
 Start, pause, and resume buttons send requests to the main window, which validates the session ID, timer state,
 and close/load status before dispatching the existing session action. Requests receive an acknowledgement or an error;
 the overlay never owns a second session timer. Finished sessions have no timer controls.
+Settings → Appearance edits Pace, Strip and Drops independently. The preview shares the overlay panel and uses
+sample entries for an empty idle session. The main window owns layout persistence. The overlay measures its content
+at the preset width when the item count, layout or readout height changes. A bounded native fit command uses GTK
+size requests for layer-shell and Tauri logical sizing for ordinary windows. Where global coordinates are available,
+ordinary windows move just enough to stay inside the original monitor’s work area. The loot list scrolls once it
+reaches the automatic height limit.
+Manual resizing takes precedence until the layout or its options change.
+
 Settings → Appearance controls opacity from 25–100%, fading the entire overlay through a transparent native window.
 On Linux the overlay window is opaque, and Settings hides the opacity control. With WebKitGTK 2.54 on NVIDIA
 (Hyprland), hovering a button in the transparent overlay left only that button drawn. Forcing full-window repaints
 did not help, but an opaque window did. Setup therefore creates the overlay from its `tauri.conf.json` entry
 (`"create": false`) and overrides only `transparent`. `session_overlay_supports_opacity` reports the same constant, and
 the main window sends full opacity in snapshots when the overlay is opaque, so a stored value has no effect there.
-The main window loads and saves this preference in SQLite and previews changes in overlay snapshots. Saves are ordered
+The main window loads and saves both appearance preferences in SQLite and previews changes in overlay snapshots. Saves are ordered
 and pending saves are awaited before closing; hiding the overlay or leaving Settings does not interrupt persistence.
 Position and size are not persisted by the app.
 Closing the main window retains the save-before-destroy flow, then exits the app including the overlay.
@@ -149,8 +159,8 @@ scrolls: `main#workspace` is the scroll container, which keeps the scrollbar out
 decorations the app loses the title-bar system menu, desktop-specific title-bar click settings, and the Windows 11
 snap-layout flyout. While a modal dialog is open, or while the app is closing, the rest of the page including the top bar
 is inert; Esc closes a dialog and system window shortcuts keep working.
-The overlay uses a separate capability for events, hiding, dragging, and minimized-state inspection.
-Native layer placement commands accept calls only from the session overlay and only when layer-shell is active.
+The overlay uses a separate capability for events, hiding, dragging, sizing, and minimized-state inspection.
+Only the session overlay may request a fit. All other placement actions require layer-shell.
 
 `src-tauri/build.rs` declares every app command, which makes each one require an `allow-<command>` permission. The
 main window's capability grants every command except overlay placement; the overlay's grants only the layer-shell query

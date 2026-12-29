@@ -1,0 +1,146 @@
+.Editor {
+    container-type: inline-size;
+    grid-column: 2;
+    min-width: 0;
+}
+.Heading {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    min-height: 32px;
+}
+.Heading h3 {
+    margin: 0;
+    font-size: 14px;
+    font-weight: 600;
+}
+.Heading b {
+    font-weight: 550;
+}
+.Heading :global(.button) {
+    padding: 0 4px;
+    font-size: 12px;
+    color: var(--gold);
+}
+.Body {
+    display: grid;
+    grid-template-columns: 218px minmax(0, 1fr);
+    margin-top: 12px;
+    border: 1px solid var(--line);
+    border-radius: var(--panel-radius);
+    overflow: hidden;
+}
+.Choices {
+    border: 0;
+    margin: 0;
+    padding: 12px;
+    min-width: 0;
+    font-size: 12px;
+}
+.Toggle {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    min-height: 35px;
+    cursor: pointer;
+}
+.Toggle span {
+    margin-right: auto;
+    overflow-wrap: anywhere;
+}
+.Toggle:hover {
+    color: var(--gold);
+}
+.Toggle img {
+    width: 24px;
+    height: 24px;
+    border-radius: var(--control-radius);
+    background: var(--tile-background);
+}
+.Toggle:has(input:disabled) {
+    cursor: default;
+}
+.Loot {
+    border-top: 1px solid var(--line);
+    margin-top: 8px;
+    padding-top: 6px;
+}
+.Loot :global(.segmented) {
+    display: flex;
+    margin-top: 4px;
+}
+.Loot button {
+    flex: 1;
+}
+.Loot .Heading button {
+    flex: none;
+}
+.Count {
+    display: block;
+    grid-column: 1 / -1;
+    padding-top: 8px;
+    color: var(--muted);
+}
+.Items {
+    max-height: 251px;
+    overflow-y: auto;
+    scrollbar-width: thin;
+    padding: 4px;
+}
+.Items .Toggle {
+    margin: 4px 0;
+}
+.Stage {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    padding: 12px;
+    border-left: 1px solid var(--line);
+    background:
+        radial-gradient(var(--line-strong) 0.7px, transparent 1px) 0 0 / 16px 16px,
+        var(--input-background);
+    min-width: 0;
+}
+.Stage > span {
+    color: var(--text-soft);
+    font-size: 11px;
+    font-weight: 500;
+}
+.Center {
+    flex: 1;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding-bottom: 12px;
+    min-width: 0;
+}
+.Center > div {
+    border-radius: var(--panel-radius);
+}
+@media (max-width: 1240px) {
+    .Editor {
+        grid-column: 1 / -1;
+    }
+}
+@container (max-width: 625px) {
+    .Body {
+        grid-template-columns: minmax(0, 1fr);
+    }
+    .Stage {
+        grid-row: 1;
+        border-left: 0;
+        border-bottom: 1px solid var(--line);
+    }
+    .Choices {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        column-gap: 18px;
+    }
+    .Loot,
+    .Items,
+    .Choices > .Heading {
+        grid-column: 1 / -1;
+    }
+}

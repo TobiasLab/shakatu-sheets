@@ -137,7 +137,10 @@ await send("Page.addScriptToEvaluateOnNewDocument", {
                 window.__savedLootFont = args.font;
                 return;
             }
+            if (command === "load_overlay_layouts") return null;
+            if (command === "save_overlay_layouts") return;
             if (command === "load_overlay_opacity") return 100;
+            if (command === "session_overlay_uses_layer_shell") return false;
             if (command === "session_overlay_supports_opacity") return true;
             // StrictMode loads twice, so preference loads fail until the test makes them available again.
             const preferencesFail = new URLSearchParams(location.search).has("preference-load-failure") && !window.__preferencesAvailable;

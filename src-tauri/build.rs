@@ -18,6 +18,8 @@ const COMMANDS: &[&str] = &[
     "load_loot_font",
     "save_loot_font",
     "quantity_learning",
+    "load_overlay_layouts",
+    "save_overlay_layouts",
     "load_overlay_opacity",
     "save_overlay_opacity",
     "load_theme",

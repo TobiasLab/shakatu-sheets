@@ -10,6 +10,8 @@ type IconName =
     | "play"
     | "pause"
     | "popout"
+    | "warning"
+    | "grip"
     | "monitor"
     | "minimize"
     | "maximize"
@@ -17,6 +19,8 @@ type IconName =
     | "close";
 
 const paths: Record<IconName, string> = {
+    warning: "M12 3 2 20h20z M12 9v4m0 3v.2",
+    grip: "M8 5h.4M16 5h.4M8 12h.4M16 12h.4M8 19h.4M16 19h.4",
     monitor: "M3 4h18v13H3z M8 21h8 M12 17v4",
     close: "M6 6l12 12 M18 6 6 18",
     minimize: "M6 12h12",

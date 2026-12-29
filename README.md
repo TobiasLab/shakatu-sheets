@@ -77,7 +77,9 @@ on **Learn from my corrections** in **Settings → Self-improvement**.
 
 ![Session history with totals, grind spot comparisons, and a session receipt](documentation/screenshots/history.png)
 
-**Session overlay.** A compact, always-on-top view of the running session to keep over the game.
+**Session overlay.** Open the pop-out from the live session. In **Settings → Appearance → Session overlay**, choose
+**Pace** for earnings and item icons, **Strip** for a single row, or **Drops** for per-item rates. Each layout remembers
+its own metrics and visible items. Hiding an item leaves your session totals unchanged.
 
 <img src="documentation/screenshots/overlay.png" alt="The compact session overlay with silver per hour, session net, timer, and drop counts" width="360">
 
