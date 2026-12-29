@@ -109,9 +109,12 @@ coordinates. Without relative events the window moves on release. Resizing can s
 top-left corner stays fixed. The bottom-right grip stops at the current output edge. The display button cycles outputs.
 
 Arrow keys on a focused handle move or resize in 16-pixel steps (64 with Shift). Escape restores the original geometry.
-Sway can drop on-demand focus on a margin change. During live placement only, an already focused layer temporarily
-uses exclusive keyboard mode so Escape reaches it. GTK restores on-demand mode on release or cancellation, including
-when the overlay is hidden. The close button hides the overlay and preserves its placement until the app exits.
+[Hyprland releases held mouse buttons](https://github.com/hyprwm/Hyprland/blob/264cd9e680cbdf243ba23946e6e56c5574e21d93/src/desktop/view/LayerSurface.cpp#L434-L451)
+when a layer switches to exclusive keyboard focus, so the overlay keeps its keyboard mode unchanged throughout
+the drag. Only Sway (`SWAYSOCK` present and `HYPRLAND_INSTANCE_SIGNATURE`
+absent) gets a workaround for losing focus when margins change. There, an already focused overlay temporarily
+uses exclusive keyboard mode during live placement so Escape reaches it. GTK restores on-demand mode on release,
+cancellation or hide. The close button hides the overlay and preserves its placement until the app exits.
 The main window sends session, theme, opacity, timer-availability, and pending-review-count snapshots through targeted Tauri events only while the overlay is shown.
 A ready handshake and show/hide lifecycle events synchronize the latest snapshot on opening or reloading.
 Both close paths publish the visibility event; listeners confirm native visibility without polling. The overlay renders these snapshots without loading or saving sessions or fetching prices,

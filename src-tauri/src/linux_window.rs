@@ -272,13 +272,16 @@ fn restore_keyboard(window: &gtk::ApplicationWindow) {
 }
 
 fn begin_drag(window: &gtk::ApplicationWindow, placement: Placement) {
+    // Sway can drop focus on a margin change. On Hyprland switching to
+    // exclusive keyboard focus releases held mouse buttons, ending the drag.
+    let keep_sway_focus = std::env::var_os("SWAYSOCK").is_some()
+        && std::env::var_os("HYPRLAND_INSTANCE_SIGNATURE").is_none();
     let last = Cell::new((0, 0));
     let tick = window.add_tick_callback(move |window, _| {
         let delta = placement.delta(MOTION.get(), None);
         if delta != last.replace(delta) {
-            // Sway drops on-demand focus when a layer is repositioned.
-            // Keep Escape working only if this press already focused us.
-            if MOTION.get().pressed
+            if keep_sway_focus
+                && MOTION.get().pressed
                 && window.has_toplevel_focus()
                 && window.keyboard_mode() == KeyboardMode::OnDemand
             {
