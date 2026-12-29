@@ -115,6 +115,7 @@
 }
 .LedgerList {
     max-height: 640px;
+    scroll-padding-top: 36px;
     border-top: 1px solid var(--line);
     overflow: auto;
     scrollbar-width: thin;
@@ -161,7 +162,7 @@
     text-align: right;
 }
 .LedgerList th:nth-child(4) {
-    width: 124px;
+    width: 144px;
     text-align: right;
 }
 .LedgerList th:nth-child(5) {
@@ -239,12 +240,15 @@
     border-radius: var(--control-radius);
     appearance: textfield;
 }
+.LedgerRow input:not(:focus) {
+    text-overflow: ellipsis;
+}
 .LedgerRow input::-webkit-inner-spin-button,
 .LedgerRow input::-webkit-outer-spin-button {
     appearance: none;
     margin: 0;
 }
-.LedgerRow input:hover:not(:disabled) {
+.LedgerRow input:hover:where(:enabled) {
     border-color: var(--line-strong);
     background: var(--input-background);
 }
@@ -325,18 +329,32 @@
 }
 @media (max-width: 760px) {
     .LedgerList table {
-        min-width: 600px;
+        min-width: 580px;
+    }
+    .LedgerList th,
+    .LedgerRow td {
+        padding-inline: 6px;
+    }
+    .LedgerList th:nth-child(2),
+    .LedgerList th:nth-child(4) {
+        padding-right: 13px;
     }
     .LedgerList th:nth-child(2) {
-        width: 72px;
+        width: 84px;
+    }
+    .LedgerList th:nth-child(3) {
+        width: 92px;
     }
     .LedgerList th:nth-child(4) {
-        width: 106px;
+        width: 136px;
     }
     .LedgerList th:nth-child(5) {
-        width: 100px;
+        width: 88px;
     }
     .LedgerList th:last-child {
-        width: 42px;
+        width: 38px;
+    }
+    .ItemCell {
+        gap: 8px;
     }
 }

@@ -35,7 +35,7 @@
     padding: 5px 10px;
 }
 .ItemList {
-    max-height: 420px;
+    max-height: clamp(168px, 88dvh - 196px, 420px);
     padding: 0 6px 8px;
     overflow-y: auto;
     scrollbar-width: thin;
@@ -130,6 +130,9 @@
     gap: 14px;
     padding: 16px var(--space-6) 20px;
 }
+.Form input:placeholder-shown {
+    text-overflow: ellipsis;
+}
 .EntryPanel[data-mode="expense"] .Form {
     width: 100%;
     max-width: 520px;
@@ -170,7 +173,7 @@
 }
 .FormRow {
     display: grid;
-    grid-template-columns: minmax(96px, 0.8fr) minmax(120px, 1.2fr);
+    grid-template-columns: minmax(112px, 0.8fr) minmax(120px, 1.2fr);
     gap: var(--space-3);
     align-items: start;
 }
@@ -193,8 +196,7 @@
     white-space: nowrap;
 }
 .QuantitySteps button {
-    flex: 1;
-    min-width: 0;
+    flex: 1 0 auto;
     min-height: 22px;
     padding: 1px 2px;
     border: 0;
@@ -215,9 +217,10 @@
 }
 .Submit {
     display: flex;
+    flex-wrap: wrap;
     align-items: center;
     justify-content: space-between;
-    gap: 12px;
+    gap: 8px;
     padding-top: 4px;
 }
 .LineValue {
@@ -237,6 +240,25 @@
     .Toolbar {
         padding-inline: var(--space-4);
     }
+    .Form {
+        padding: var(--space-4);
+    }
+    .ItemList > button {
+        grid-template-columns: 30px minmax(0, 1fr) auto;
+        gap: 0 8px;
+    }
+    .ItemIcon,
+    .ItemPrice {
+        grid-row: 1 / 3;
+    }
+    .ItemPrice {
+        grid-column: 3;
+    }
+    .ItemKind {
+        grid-column: 2;
+    }
+}
+@media (max-width: 620px) {
     .EntryWorkspace {
         grid-template-columns: minmax(0, 1fr);
     }
@@ -246,8 +268,5 @@
     }
     .ItemList {
         max-height: 190px;
-    }
-    .Form {
-        padding: var(--space-4);
     }
 }

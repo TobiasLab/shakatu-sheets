@@ -359,6 +359,47 @@ try {
         await until(
             'window.__calls.some(c=>c.command==="adjust_session_overlay" && c.args.action==="fit" && c.args.dx===428 && c.args.dy<90)',
         );
+        await send("Emulation.setDeviceMetricsOverride", {
+            width: 1440,
+            height: 900,
+            deviceScaleFactor: 1,
+            mobile: false,
+        });
+        const previewInset = await evaluate(`(() => {
+            const header = document.querySelector('#appearance [data-layout="strip"] header');
+            return header.getBoundingClientRect().right - header.lastElementChild.getBoundingClientRect().right;
+        })()`);
+        // Only the overlay occupies the native window. The resize grip is fixed to that viewport.
+        await evaluate('window.showSettings(false);document.querySelector("#publisher-error").hidden=true');
+        await until('!document.querySelector("#appearance")');
+        for (const width of [320, 428]) {
+            await send("Emulation.setDeviceMetricsOverride", {
+                width,
+                height: 64,
+                deviceScaleFactor: 1,
+                mobile: false,
+            });
+            const strip = await evaluate(`(() => {
+                const panel = document.querySelector("main");
+                const close = panel.querySelector('[aria-label="Hide session overlay"]').getBoundingClientRect();
+                const resize = panel.querySelector('[aria-label="Resize overlay"]')?.getBoundingClientRect();
+                return {
+                    fits: panel.scrollHeight === panel.clientHeight && panel.scrollWidth === panel.clientWidth &&
+                        panel.querySelector("time").getBoundingClientRect().bottom <= innerHeight,
+                    separate: resize && (close.right <= resize.left || close.bottom <= resize.top),
+                    inset: panel.querySelector("header").getBoundingClientRect().right - close.right,
+                };
+            })()`);
+            assert(strip.fits, `The ${width}px Strip keeps the timer in view without scrolling`);
+            if (width === 428)
+                assert.equal(strip.inset, previewInset, "The preview reserves the same space after Close");
+            if (process.env.OVERLAY_LAYER_SHELL) {
+                assert(strip.separate, `The ${width}px Strip has separate resize and close targets`);
+            }
+        }
+        await send("Emulation.clearDeviceMetricsOverride");
+        await evaluate('window.showSettings(true);document.querySelector("#publisher-error").hidden=false');
+        await until('!!document.querySelector("#appearance")');
         await toggle("Timer & controls");
         await until('!document.querySelector("main time") && !document.querySelector("#appearance time")');
         await toggle("Session net");
@@ -373,6 +414,14 @@ try {
         await until(
             'document.querySelector("main").innerText.includes("Per hour") && !!document.querySelector("main time")',
         );
+        assert(
+            await evaluate(`(() => {
+                const list = document.querySelector("main ul");
+                const right = el => el.getBoundingClientRect().right;
+                return right(list.previousElementSibling.lastElementChild) === right(list.querySelector("li").lastElementChild);
+            })()`),
+            "The hourly column stays aligned with its heading when drops scroll",
+        );
         const net = 'document.querySelectorAll("main strong")[1].title';
         const before = await evaluate(net);
         await choose("Choose items");
@@ -383,6 +432,21 @@ try {
         );
         assert.equal(await evaluate(net), before, "Hidden drops still contribute to session net");
         await choose("Done");
+        await until('document.activeElement.textContent==="Choose items"');
+        await choose("Choose items");
+        await until('document.activeElement.textContent==="Done"');
+        await send("Input.dispatchKeyEvent", {
+            type: "keyDown",
+            key: "Escape",
+            code: "Escape",
+            windowsVirtualKeyCode: 27,
+        });
+        await send("Input.dispatchKeyEvent", {
+            type: "keyUp",
+            key: "Escape",
+            code: "Escape",
+            windowsVirtualKeyCode: 27,
+        });
         await until('document.activeElement.textContent==="Choose items"');
         await choose("Strip");
         assert(await evaluate('!document.querySelector("main time")'), "Each layout keeps its own options");
@@ -459,7 +523,7 @@ try {
             for (const [amount, expected] of [
                 [300990000, "300.99M"],
                 [999999999, "999.99M"],
-                [-300990000, "-300.99M"],
+                [-300990000, "−300.99M"],
                 [9007199254740991, "9007.19T"],
             ]) {
                 for (const theme of ["dark", "light"]) {

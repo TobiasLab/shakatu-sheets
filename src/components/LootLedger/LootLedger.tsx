@@ -1,4 +1,4 @@
-import { type KeyboardEvent, type ReactNode, useId, useState } from "react";
+import { type KeyboardEvent, type ReactNode, useId, useRef, useState } from "react";
 import { getDropIcon } from "../../data/grindSpots";
 import { calculateQuantityPerHour, type SessionEntry, type SessionState } from "../../domain/session";
 import { formatSilver } from "../../format";
@@ -34,6 +34,8 @@ function LedgerEntryRow({
     const [draft, setDraft] = useState<{ field: "quantity" | "price"; value: string } | null>(null);
     const [error, setError] = useState("");
     const icon = getDropIcon(grindSpotId, entry.name);
+    const formattedQuantity = quantityFormatter.format(entry.quantity);
+    const formattedPrice = quantityFormatter.format(entry.unitPrice);
     const quantityPerHour = calculateQuantityPerHour(entry.quantity, elapsedMs);
     const formattedQuantityRate = quantityPerHour === null ? "—" : quantityRateFormatter.format(quantityPerHour);
 
@@ -109,7 +111,8 @@ function LedgerEntryRow({
                 <input
                     type="text"
                     inputMode="numeric"
-                    value={draft?.field === "quantity" ? draft.value : quantityFormatter.format(entry.quantity)}
+                    value={draft?.field === "quantity" ? draft.value : formattedQuantity}
+                    title={formattedQuantity}
                     disabled={editingDisabled}
                     aria-label={`Quantity for ${entry.name}`}
                     onFocus={(event) => startEdit("quantity", event.currentTarget)}
@@ -125,7 +128,8 @@ function LedgerEntryRow({
                 <input
                     type="text"
                     inputMode="numeric"
-                    value={draft?.field === "price" ? draft.value : quantityFormatter.format(entry.unitPrice)}
+                    value={draft?.field === "price" ? draft.value : formattedPrice}
+                    title={formattedPrice}
                     disabled={editingDisabled}
                     aria-label={`Unit price for ${entry.name}`}
                     onFocus={(event) => startEdit("price", event.currentTarget)}
@@ -262,6 +266,7 @@ export function LootLedger({
     const { entries, grindSpotId } = session;
     const elapsedMs = useElapsedTime(session, visible);
     const headingId = useId();
+    const search = useRef<HTMLInputElement>(null);
     const [query, setQuery] = useState("");
     const [filter, setFilter] = useState("all");
     const normalizedQuery = query.trim().toLocaleLowerCase();
@@ -303,6 +308,7 @@ export function LootLedger({
                         <label className={styles.Search}>
                             <span className="sr-only">Search ledger</span>
                             <input
+                                ref={search}
                                 type="search"
                                 placeholder="Search recorded items…"
                                 value={query}
@@ -331,6 +337,7 @@ export function LootLedger({
                                 onClick={() => {
                                     setQuery("");
                                     setFilter("all");
+                                    search.current?.focus();
                                 }}
                             >
                                 Clear filters

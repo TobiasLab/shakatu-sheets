@@ -85,7 +85,7 @@
     font: inherit;
     text-align: right;
 }
-.List td input:hover:enabled {
+.List td input:hover:where(:enabled) {
     border-color: var(--line-strong);
     background: var(--input-background);
 }

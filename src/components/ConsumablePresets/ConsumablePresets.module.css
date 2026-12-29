@@ -97,7 +97,7 @@
     background: transparent;
     font-size: 13px;
 }
-.TableScroll input:hover:enabled {
+.TableScroll input:hover:where(:enabled) {
     border-color: var(--line-strong);
     background: var(--input-background);
 }

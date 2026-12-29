@@ -1172,6 +1172,7 @@ try {
         await until('document.body.innerText.includes("No sessions match these filters")');
         await click("Clear filters");
         await until(`${analyticsPanel}?.innerText.includes("12.5M/h")`);
+        assert.equal(await evaluate('document.activeElement.getAttribute("aria-label")'), "Grind spot");
         await setHistoryFilter('select[aria-label="Grind spot"]', "sycraia-lower-revamp");
         await until(`${analyticsPanel}?.innerText.includes("Items per hour")`);
         const oneSpot = await evaluate(`${analyticsPanel}.innerText`);
@@ -1270,10 +1271,19 @@ try {
             mobile: false,
         });
         await screenshot("history-analytics-compact");
-        assert.equal(
-            await evaluate("document.documentElement.scrollWidth <= innerWidth"),
-            true,
-            "Analytics do not scroll horizontally",
+        await evaluate(
+            "window.__historyRecords.find(record => record.session.id === 'analytics-b').session.elapsedMs = 93 * 900000",
+        );
+        await click("Reload");
+        await until(`${pacingFigure}?.querySelectorAll('[role="img"] i[style*="width"]').length === 93`);
+        assert(await evaluate(fitsWindow), "Analytics fit even when the last hour has just one quarter-hour bar");
+        assert(
+            await evaluate(`(() => {
+                const labels = [...${pacingFigure}.querySelectorAll(':scope > [aria-hidden] span')];
+                return labels.length > 1 && labels.every((label, index) =>
+                    !index || label.getBoundingClientRect().left > labels[index - 1].getBoundingClientRect().right);
+            })()`),
+            "Long sessions keep distinct hour labels at 640px",
         );
         await send("Emulation.setDeviceMetricsOverride", {
             width: 1280,
@@ -1506,6 +1516,9 @@ try {
         await setField('dialog[open] input[type="search"]', "no matching loot");
         await click("Clear search");
         assert.equal(await evaluate("document.activeElement.type"), "search");
+        await click("Expense");
+        await click("Loot");
+        assert.equal(await evaluate("document.activeElement.type"), "search", "Loot focuses the visible search field");
         await evaluate("document.querySelector('[aria-label=\"Close manual entry\"]').click()");
         await click("Ledger");
         const quantitySelector = 'input[aria-label^="Quantity for"]';
@@ -1556,6 +1569,16 @@ try {
         await click("Expense");
         await setField('dialog[open] input[placeholder="e.g. Elixir rotation"]', "Elixir rotation");
         await setField('dialog[open] input[placeholder="Required"]', "5000");
+        await click("Expense");
+        assert.equal(
+            await evaluate("document.activeElement.value"),
+            "Elixir rotation",
+            "Reselecting Expense keeps the draft",
+        );
+        assert.equal(
+            await evaluate("document.querySelector('dialog[open] input[placeholder=Required]').value"),
+            "5000",
+        );
         await evaluate("document.querySelector('dialog[open] form').requestSubmit()");
         await until("window.__session.entries.length === 2");
         await until("document.querySelector('dialog[open] [role=status]')?.textContent.includes('Elixir rotation')");
@@ -1594,6 +1617,7 @@ try {
         );
         await click("Grind desk");
         await click("Add loot or expense");
+        assert.equal(await evaluate("document.activeElement.placeholder"), "e.g. Elixir rotation");
         assert.equal(
             await evaluate("document.querySelector('dialog[open] input[placeholder=Required]').value"),
             "5000",
@@ -1607,6 +1631,7 @@ try {
         await setField('input[placeholder="Search recorded items…"]', "missing");
         await until("document.body.textContent.includes('No matching entries')");
         await click("Clear filters");
+        assert.equal(await evaluate("document.activeElement.placeholder"), "Search recorded items…");
         await setField("[id^=ledger-filter-]", "expense");
         assert.equal(await evaluate('document.querySelector("tbody").rows.length'), 1);
         assert.equal(
@@ -1615,6 +1640,20 @@ try {
             "Filtering must not mutate accounting",
         );
         await setField("[id^=ledger-filter-]", "all");
+        await click("Value breakdown");
+        await click("Enter hours");
+        assert.equal(
+            await evaluate(`document.querySelectorAll('[aria-label="Session summary"] details[open]').length`),
+            1,
+        );
+        await press("Tab", "Tab", 9);
+        assert.equal(await evaluate("document.activeElement.name"), "hours");
+        await press("Escape", "Escape", 27);
+        assert(
+            await evaluate(
+                "document.activeElement.textContent === 'Enter hours' && !document.activeElement.parentElement.open",
+            ),
+        );
         await click("Enter hours");
         await setField('input[name="hours"]', "1");
         await setField('input[name="minutes"]', "30");
@@ -1847,6 +1886,14 @@ try {
         await until('typeof window.__restoreHistorySession === "function"');
         await click("History");
         await until("document.querySelector('[aria-label=\"Filters\"]')?.disabled === true");
+        assert(
+            await evaluate(`(() => {
+                const dates = [...document.querySelectorAll('[aria-label="Filters"] input[type="date"]')];
+                return dates.length === 2 && dates.every(input =>
+                    input.nextElementSibling?.getClientRects().length && getComputedStyle(input).color === "rgba(0, 0, 0, 0)");
+            })()`),
+            "Empty date labels cover native placeholders even while filters are disabled",
+        );
         await evaluate(
             `window.__restoreHistorySession({id:'restored-na',status:'paused',region:'na',grindSpotId:'sycraia-lower-revamp',startedAt:null,elapsedMs:1000,entries:[]})`,
         );

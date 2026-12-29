@@ -1,7 +1,7 @@
 import { memo, type ReactNode, useMemo } from "react";
 import { getDropIcon, getGrindSpot } from "../../data/grindSpots";
 import { calculateEntryTotals, calculateQuantityPerHour } from "../../domain/session";
-import { formatDuration, formatSilver } from "../../format";
+import { formatDuration, formatSilver, silverStyle } from "../../format";
 import { useElapsedTime } from "../../hooks/useElapsedTime";
 import { Icon } from "../Icon/Icon";
 import { OverlayTimerButton } from "./OverlayTimerButton";
@@ -37,7 +37,7 @@ export function OverlayPanel({ session, layout, options, pendingReviews, visible
     const strip = layout === "strip";
     const timer = options.timer && (
         <div className={styles.Clock} data-status={session.status}>
-            <span>{session.status === "paused" ? "Paused" : "Session time"}</span>
+            <span>{session.status === "paused" ? "Paused" : strip ? "Time" : "Session time"}</span>
             <time title="Session time">
                 <span className="sr-only">Session time: </span>
                 {formatDuration(elapsedMs)}
@@ -134,7 +134,7 @@ function OverlaySilver({ value, label, primary = false }: { value: number | null
     return (
         <div className={primary ? styles.Rate : styles.Net}>
             <span>{label}</span>
-            <strong data-empty={value === null} title={`${title}: ${fullAmount}`}>
+            <strong style={silverStyle(value)} title={`${title}: ${fullAmount}`}>
                 <span className="sr-only">
                     {title}: {fullAmount}
                 </span>

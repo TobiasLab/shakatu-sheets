@@ -12,7 +12,7 @@
     display: grid;
     grid-template-columns: auto auto minmax(0, 1fr) auto;
     align-items: start;
-    column-gap: 56px;
+    column-gap: clamp(16px, 20vw - 208px, 56px);
     row-gap: 20px;
     margin-bottom: 28px;
 }
@@ -40,9 +40,6 @@
 }
 .PrimaryMetric strong {
     color: var(--gold);
-}
-.PrimaryMetric .NoValue {
-    color: var(--muted);
 }
 .StateBadge {
     margin-left: 8px;
@@ -144,21 +141,19 @@
 }
 .Trend figcaption > span {
     min-width: 0;
-    overflow: hidden;
-    text-overflow: ellipsis;
+    text-align: right;
+    line-height: 1.25;
+    white-space: normal;
 }
 .TrendReadout {
-    display: flex;
-    gap: 6px;
-    min-width: 0;
-}
-.TrendReadout > span:last-child {
-    flex: none;
+    display: grid;
 }
 .TrendSpikeName {
     min-width: 0;
     overflow: hidden;
     text-overflow: ellipsis;
+    white-space: nowrap;
+    color: var(--text-strong);
 }
 .TrendPlot svg {
     display: block;
@@ -360,37 +355,40 @@
 .OverlayError {
     margin: -12px 0 20px;
 }
-@media (max-width: 1100px) {
+@media (max-width: 1279px) {
     .Readout {
-        grid-template-columns: auto auto minmax(0, 1fr);
-        column-gap: 40px;
-    }
-    .Trend {
-        justify-self: end;
+        --text-metric: clamp(30px, 4vw - 4px, 40px);
     }
     .SessionClock {
-        grid-column: 1 / -1;
-        justify-content: start;
+        grid-template-columns: auto;
+        grid-template-areas: "readout" "actions" "manual";
     }
-    .CompletedHours {
-        right: auto;
-        left: 0;
+    .ClockActions {
+        padding: 8px 0 4px;
     }
 }
-@media (max-width: 860px) {
+@media (max-width: 899px) {
     .Readout {
-        grid-template-columns: auto auto;
+        grid-template-columns: auto minmax(0, 1fr) auto;
+        column-gap: 24px;
     }
-    .Trend {
-        grid-column: 1 / -1;
-        justify-self: start;
+    .Readout > .Trend {
+        grid-column: 1 / 3;
+        grid-row: 2;
+        max-width: none;
+    }
+    .Trend[aria-hidden] {
+        display: none;
+    }
+    .Readout:has(figure) .SessionClock {
+        grid-column: 3;
+        grid-row: 1 / 3;
+    }
+    .Breakdown dl {
+        left: -64px;
     }
 }
 @media (max-width: 760px) {
-    .Readout {
-        --text-metric: 30px;
-        column-gap: 28px;
-    }
     .DeskHeader {
         flex-wrap: wrap;
     }
@@ -398,8 +396,20 @@
         flex-wrap: wrap;
     }
 }
-@media (max-width: 420px) {
+@media (max-width: 600px) {
     .Readout {
         grid-template-columns: minmax(0, 1fr);
+    }
+    .Readout > .Trend,
+    .Readout:has(figure) .SessionClock {
+        grid-area: auto;
+    }
+    .SessionClock {
+        justify-content: start;
+    }
+    .Breakdown dl,
+    .CompletedHours {
+        right: auto;
+        left: 0;
     }
 }

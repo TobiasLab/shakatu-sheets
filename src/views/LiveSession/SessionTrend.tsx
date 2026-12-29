@@ -16,7 +16,7 @@ import {
     type TrendSpike,
     trendPoints,
 } from "../../domain/trend";
-import { formatDuration, formatSilver } from "../../format";
+import { formatDuration, formatSilver, silverStyle } from "../../format";
 import styles from "./LiveSession.module.css";
 
 const WIDTH = 320;
@@ -143,12 +143,14 @@ export function SessionTrend({
                 </fieldset>
                 {hoveredSpike ? (
                     <span className={styles.TrendReadout}>
-                        <span className={styles.TrendSpikeName}>{spikeName}</span>
+                        <span className={styles.TrendSpikeName} title={spikeName}>
+                            {spikeName}
+                        </span>
                         <span>at {formatDuration(shownMs)}</span>
                     </span>
                 ) : hoverMs !== null ? (
                     <span>
-                        <strong>
+                        <strong style={silverStyle(shownValue)}>
                             {formatSilver(shownValue, true)}
                             {unit}
                         </strong>{" "}
@@ -157,7 +159,7 @@ export function SessionTrend({
                 ) : (
                     recent !== null && (
                         <span>
-                            Last 30 min <strong>{formatSilver(recent, true)}/h</strong>
+                            Last 30 min <strong style={silverStyle(recent)}>{formatSilver(recent, true)}/h</strong>
                         </span>
                     )
                 )}

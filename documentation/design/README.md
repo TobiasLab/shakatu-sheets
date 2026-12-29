@@ -13,8 +13,10 @@ dark.
   captures await review, a warning pill shows their count everywhere and opens the Needs attention queue; the session
   overlay can show the same count in its header. The top bar replaces the system title bar: dragging it moves the window,
   double-clicking it toggles maximize, and minimize, maximize, and close buttons sit at its right end.
-- **Grind desk.** The grind spot is the heading, with variant prefixes such as `[Dehkia 2]` shown as tags. One readout
-  row shows net silver/hour, session net, a session trend, and session time beside the timer controls. A paused
+- **Grind desk.** The grind spot is the heading, with variant prefixes such as `[Dehkia 2]` shown as tags. The readouts
+  show net silver/hour, session net, the trend and session time. Timer controls move below the clock as space narrows.
+  Value breakdown and Enter hours open one at a time. Clicking or moving focus outside closes the panel.
+  Escape closes it and returns focus to its trigger. A paused
   timer shows a Paused badge and muted time. A Net / Silver/h switch heads the trend and is remembered across the desk
   and History. Net plots persisted net samples against elapsed time with a hairline chord for the average pace.
   Silver/h plots the session average up to each moment (net so far over time so far), so its end always matches the
@@ -35,19 +37,21 @@ dark.
   plot's accessible label lists the marked drops with their values.
 - **Capture.** Loot capture is a one-line status strip. Setup expands it into a connected stepper, the live preview with
   both crop previews beneath, and a narrow control column (area switch, UI scale, position pad, layout import,
-  confirmation, diagnostics). Needs attention sits flush inside the strip.
+  confirmation, diagnostics). Needs attention sits flush inside the strip. Ignore item focuses the name field.
+  Escape cancels that edit and returns to Ignore item.
 - **Drops.** Drops default to an inventory of item tiles (quantity, value after market tax, name, quantity/hour)
   aggregated by item; a tile flashes briefly when its quantity rises or a new item appears. The Ledger view is the
   editable table; its quantity and price inputs look like plain grouped numbers until focused.
 - **Dialogs.** Add loot or expense switches between a dense loot catalog with a price column and an expense form, and
-  previews the entry's value before adding. Browse all spots is one dense list with variants grouped beside their base
+  previews the entry's value before adding. Reopening focuses loot search or the expense name. Selecting Expense
+  again preserves the current draft. Browse all spots is one dense list with variants grouped beside their base
   spot, arrow-key navigation, and the player's recorded silver/hour, session count, and last session per spot in the
   current region, optionally sorted by that rate.
 - **History.** Filters sit in an always-visible bar: region switch (All, EU, NA), grind spot, completion date range,
   7/30-day shortcuts, and Clear filters. Totals use the desk's readout style. Grind-spot comparisons are an open table with a bar
   proportional to each spot's rate. The session list sits beside a single receipt panel for the selected session. The
-  receipt shows the session trend beside its figures, with the same switch and readout as the desk; sessions
-  created before net samples were recorded (migration 5) show no trend rather than a straight line.
+  receipt starts at the first item when the selection changes. Its trend uses the desk's switch and readout and
+  moves below the figures when space is tight. Sessions without recorded net samples show no trend.
 - **Settings.** A sticky section index sits beside open sections. Each section has a label column and a form column.
   Appearance includes the [session overlay](#session-overlay) editor and preview.
   Items holds the ignored items and the items added at every grind spot (name and unit price).
@@ -69,7 +73,8 @@ The large gold figure makes it easy to check earnings at a glance.
 
 <img src="../screenshots/overlay.png" width="360" alt="Pace with silver per hour beside the timer, secondary metrics below and six drop icons with lower-right counts">
 
-**Strip** (428px) keeps just the three shared readouts in a single row. Drops are off. The default strip is 64px tall.
+**Strip** (428px) keeps the three shared readouts in one row. Drops are off. At 320×64 the timer button sits
+beside the time label, leaving all three values visible.
 
 <img src="../screenshots/overlay-strip.png" width="428" alt="Strip with silver per hour, net silver and the running timer in one row">
 
@@ -87,7 +92,8 @@ items across restarts. **Sample preview** uses example drops when the session is
 
 <img src="../screenshots/overlay-settings.png" width="760" alt="Light theme editor with Pace selected, six switches, Off, Icons and Rows choices, and a live preview">
 
-Choose **Icons** or **Rows** to enable **Choose items**. All items start visible. Hiding a name affects that layout
+Choose **Icons** or **Rows** to enable **Choose items**. Done and Escape both return focus to Choose items.
+All items start visible. Hiding a name affects that layout
 across grind spots. Recognition, the Grind desk, earnings and trash per hour still include the hidden items.
 The chooser keeps at least one item selected. Use **Off** to hide the entire list. At least one metric or the
 drop list must remain visible.
@@ -159,7 +165,8 @@ See [self-improvement architecture](../architecture/quantity-learning.md) for ma
 ## History and comparisons
 
 History filters completed sessions by recorded region, completion date, and grind spot, with 20 records per page.
-Date bounds use local calendar days and include both endpoints. Totals cover all matching sessions, not just the page.
+Date bounds use local calendar days and include both endpoints. Empty fields show From date and Through date until
+focused so an open date range is clear even in webviews that display today as the default. Totals cover every matching session.
 Spot comparisons use the selected region/date range independently of the spot filter. Distinct spot IDs remain separate.
 
 Recorded net is revenue quantity × unit price × sale multiplier minus expenses. Duration-weighted net/hour uses only
@@ -204,8 +211,9 @@ hour, the first arrow press starting at that day. The switch survives reloads li
 selected, Net / hour through a session follows: one bar per
 quarter hour into a session (at most 40 px wide, standing on the zero line) for the net per hour earned in that
 quarter hour, averaged over the sessions that lasted through it, against a hairline at the average of every measured
-quarter hour. Bars backed by fewer than three sessions are faded; hours are labelled under the plot; the pointer or
-arrow keys show a quarter hour's rate, span and session count. A rare drop lands in the quarter hour it dropped in, so
+quarter hour. Bars backed by fewer than three sessions are faded. The axis labels every hour up to 12 hours and
+every other hour beyond that. The pointer or arrow keys show each quarter hour's rate, span and session count.
+A rare drop lands in the quarter hour it dropped in, so
 single bars can spike. Anything entered before the timer started is the starting point, not part of the first quarter
 hour. Sessions whose hours were typed in are left out (see the database documentation). With a spot selected, an item table
 shows each item's quantity per hour pooled over all timed sessions (including those without the item), the lowest and

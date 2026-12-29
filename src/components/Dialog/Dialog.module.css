@@ -9,6 +9,7 @@
     color: var(--text);
     box-shadow: var(--dialog-shadow);
     overscroll-behavior: contain;
+    scroll-padding-top: 68px;
     --ledger-background: var(--surface);
     scrollbar-width: thin;
 }

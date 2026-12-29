@@ -533,23 +533,6 @@
         grid-template-columns: 1fr;
     }
 
-    .RegionPreviews {
-        grid-template-columns: 1fr;
-    }
-
-    .CalibrationBar {
-        align-items: stretch;
-        flex-direction: column;
-    }
-
-    .CalibrationBar :global(.button) {
-        width: 100%;
-    }
-
-    .CalibrationBar > span {
-        flex-basis: auto;
-    }
-
     .ScaleControl select {
         width: 100%;
     }
@@ -724,11 +707,6 @@
 .FileButton:has(input:disabled) {
     opacity: 0.45;
     cursor: default;
-}
-
-.FileButton:focus-within {
-    outline: 2px solid currentColor;
-    outline-offset: 2px;
 }
 
 .HiddenEnvelope {

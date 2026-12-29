@@ -102,7 +102,13 @@ export function OverlaySettings({
                 </fieldset>
             </div>
             <div className={styles.Body}>
-                <fieldset disabled={!setting.loaded} className={styles.Choices}>
+                <fieldset
+                    disabled={!setting.loaded}
+                    className={styles.Choices}
+                    onKeyDown={(event) => {
+                        if (choosing && event.key === "Escape") toggleChooser();
+                    }}
+                >
                     <legend className="sr-only">Overlay content</legend>
                     {choosing ? (
                         <>
