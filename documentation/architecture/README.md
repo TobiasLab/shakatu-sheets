@@ -104,9 +104,14 @@ that fallback cannot guarantee visibility over fullscreen games.
 Layer surfaces use top/left margins. GTK tracks the press before WebKit delivers it to React, which identifies the
 handle and sends the start and end of the gesture. The Linux overlay uses the accelerated deltas from Wayland's
 [relative pointer](https://wayland.app/protocols/relative-pointer-unstable-v1) on the existing GDK connection.
-GTK applies accumulated movement or resize once per frame. This avoids feedback from moving the origin of surface-local
-coordinates. Without relative events the window moves on release. Resizing can still use local offsets because the
-top-left corner stays fixed. The bottom-right grip stops at the current output edge. The display button cycles outputs.
+The GTK window reuses one Wayland registry across hide/show cycles because the compositor retains each registry until
+disconnect. The relative pointer is active only while the overlay is mapped.
+GTK applies movement or resize once per frame. During a move, the surface origin changes, so using local coordinates
+would feed the movement back into the next update. Relative motion is clipped to the nearest monitor to limit drift at
+desktop edges and gaps between displays. Without relative events the window moves on release. Live resize also
+prefers relative motion because GTK can delay local updates when the pointer outruns the grip. The top-left corner
+stays fixed, so resize uses local offsets on release and as a fallback. The bottom-right grip stops at the current
+output edge. The display button cycles outputs.
 
 Arrow keys on a focused handle move or resize in 16-pixel steps (64 with Shift). Escape restores the original geometry.
 [Hyprland releases held mouse buttons](https://github.com/hyprwm/Hyprland/blob/264cd9e680cbdf243ba23946e6e56c5574e21d93/src/desktop/view/LayerSurface.cpp#L434-L451)

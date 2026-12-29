@@ -80,14 +80,14 @@ fn build_relative_pointer() {
             "wayland-scanner failed to generate {file}"
         );
     }
-    let gdk = pkg_config::Config::new()
+    let gtk = pkg_config::Config::new()
         .cargo_metadata(false)
-        .probe("gdk-wayland-3.0")
+        .probe("gtk+-wayland-3.0")
         .unwrap();
     let wayland = pkg_config::probe_library("wayland-client").unwrap();
     cc::Build::new()
         .flag("-Wno-unused-parameter")
-        .includes(gdk.include_paths)
+        .includes(gtk.include_paths)
         .includes(wayland.include_paths)
         .include(&out)
         .file(out.join("relative-pointer.c"))
