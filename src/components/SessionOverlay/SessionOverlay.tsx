@@ -1,25 +1,14 @@
 import { emit, emitTo, listen } from "@tauri-apps/api/event";
 import { getCurrentWindow } from "@tauri-apps/api/window";
-import { memo, useEffect, useMemo, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { adjustSessionOverlay, sessionOverlayUsesLayerShell } from "../../api/sessionOverlay";
-import { getDropIcon, getGrindSpot } from "../../data/grindSpots";
-import { calculateEntryTotals } from "../../domain/session";
-import { formatDuration, formatSilver } from "../../format";
-import { useElapsedTime } from "../../hooks/useElapsedTime";
+import { getGrindSpot } from "../../data/grindSpots";
 import { Icon } from "../Icon/Icon";
-import { OverlayTimerButton } from "./OverlayTimerButton";
-import {
-    aggregateDrops,
-    formatOverlaySilver,
-    OVERLAY_READY,
-    OVERLAY_STATE,
-    OVERLAY_VISIBILITY_CHANGED,
-    type OverlaySnapshot,
-} from "./overlaySnapshot";
+import { OverlayPanel } from "./OverlayPanel";
+import { layoutWidths } from "./overlayLayouts";
+import { OVERLAY_READY, OVERLAY_STATE, OVERLAY_VISIBILITY_CHANGED, type OverlaySnapshot } from "./overlaySnapshot";
 import styles from "./SessionOverlay.module.css";
 import { useOverlayPlacement } from "./useOverlayPlacement";
-
-const quantityFormatter = new Intl.NumberFormat("de-DE", { maximumFractionDigits: 0 });
 
 export function SessionOverlay() {
     const [snapshot, setSnapshot] = useState<OverlaySnapshot | null>(null);
@@ -79,58 +68,124 @@ export function SessionOverlay() {
     useEffect(() => {
         if (theme) document.documentElement.dataset.theme = theme;
     }, [theme]);
-    return (
-        <main className={styles.Overlay} style={{ opacity: (snapshot?.opacity ?? 100) / 100 }}>
-            <header className={styles.Header}>
+    const panel = useRef<HTMLElement>(null);
+    const fitted = useRef<{
+        settings: string;
+        items: number;
+        metricsHeight: number;
+        width: number;
+        height: number;
+    } | null>(null);
+    useLayoutEffect(() => {
+        const element = panel.current;
+        if (!element || !visible || !snapshot || layerShell === null || moving || resizing) return;
+        const { layout, options } = snapshot;
+        const settings = JSON.stringify([layout, options]);
+        const metrics = element.querySelector("section");
+        const items = element.querySelector("ul")?.childElementCount ?? 0;
+        const observer = new ResizeObserver(() => {
+            const previous = fitted.current;
+            const metricsHeight = metrics?.offsetHeight ?? 0;
+            if (previous?.settings === settings) {
+                // Respect manual sizing. Recheck on native resize in case an earlier fit is still pending.
+                if (Math.abs(innerWidth - previous.width) > 1 || Math.abs(innerHeight - previous.height) > 1) return;
+                if (previous.items === items && previous.metricsHeight === metricsHeight) return;
+            }
+            const width = layoutWidths[layout];
+            element.style.width = `${width}px`;
+            element.classList.add(styles.Fitting);
+            const height = Math.min(480, Math.max(64, Math.ceil(element.getBoundingClientRect().height)));
+            element.classList.remove(styles.Fitting);
+            element.style.removeProperty("width");
+            fitted.current = { settings, items, metricsHeight, width, height };
+            if (Math.abs(innerWidth - width) <= 1 && Math.abs(innerHeight - height) <= 1) return;
+            void adjustSessionOverlay("fit", width, height).catch((error) => setError(String(error)));
+        });
+        observer.observe(element);
+        // Quantity and rate changes can wrap the readouts even when the item count is unchanged.
+        if (metrics) observer.observe(metrics);
+        return () => observer.disconnect();
+    }, [visible, snapshot, layerShell, moving, resizing]);
+    const drag = (
+        <button
+            type="button"
+            className={styles.DragHandle}
+            data-dragging={moving}
+            aria-label={`Move overlay · ${spotName}`}
+            title={`${spotName} · ${
+                layerShell ? "Drag or use arrows to move · Shift for larger steps" : "Drag to move overlay"
+            }`}
+            disabled={layerShell === null}
+            {...(layerShell ? moveHandlers : {})}
+            onPointerDown={(event) => {
+                if (layerShell) moveHandlers.onPointerDown(event);
+                else if (event.button === 0)
+                    void getCurrentWindow()
+                        .startDragging()
+                        .catch((error) => setError(String(error)));
+            }}
+        >
+            <Icon name="grip" size={16} /> {snapshot?.options.spot && snapshot.layout !== "strip" && spotName}
+        </button>
+    );
+    const buttons = (
+        <>
+            {layerShell && (
                 <button
                     type="button"
-                    className={styles.DragHandle}
-                    data-dragging={moving}
-                    aria-label={`Move overlay · ${spotName}`}
-                    title={`${spotName} · ${
-                        layerShell ? "Drag or use arrows to move · Shift for larger steps" : "Drag to move overlay"
-                    }`}
-                    disabled={layerShell === null}
-                    {...(layerShell ? moveHandlers : {})}
-                    onPointerDown={(event) => {
-                        if (layerShell) moveHandlers.onPointerDown(event);
-                        else if (event.button === 0)
-                            void getCurrentWindow()
-                                .startDragging()
-                                .catch((error) => setError(String(error)));
-                    }}
-                >
-                    <span aria-hidden="true">⠿</span> {spotName}
-                </button>
-                {snapshot && snapshot.pendingReviews > 0 && <OverlayPending count={snapshot.pendingReviews} />}
-                {snapshot && <OverlayClock snapshot={snapshot} visible={visible} />}
-                {layerShell && (
-                    <button
-                        type="button"
-                        className={styles.DisplayButton}
-                        aria-label="Move overlay to next display"
-                        title="Move overlay to next display"
-                        onClick={() => {
-                            void adjustSessionOverlay("nextMonitor").catch((error) => setError(String(error)));
-                        }}
-                    >
-                        <Icon name="monitor" size={15} />
-                    </button>
-                )}
-                <button
-                    type="button"
-                    className={styles.Close}
-                    aria-label="Hide session overlay"
+                    className={styles.DisplayButton}
+                    aria-label="Move overlay to next display"
+                    title="Move overlay to next display"
                     onClick={() => {
-                        void getCurrentWindow()
-                            .hide()
-                            .then(() => emit(OVERLAY_VISIBILITY_CHANGED))
-                            .catch((error) => setError(String(error)));
+                        void adjustSessionOverlay("nextMonitor").catch((error) => setError(String(error)));
                     }}
                 >
-                    <Icon name="close" size={16} />
+                    <Icon name="monitor" size={15} />
                 </button>
-            </header>
+            )}
+            <button
+                type="button"
+                className={styles.Close}
+                aria-label="Hide session overlay"
+                onClick={() => {
+                    void getCurrentWindow()
+                        .hide()
+                        .then(() => emit(OVERLAY_VISIBILITY_CHANGED))
+                        .catch((error) => setError(String(error)));
+                }}
+            >
+                <Icon name="close" size={16} />
+            </button>
+        </>
+    );
+    return (
+        <main
+            ref={panel}
+            data-layout={snapshot?.layout}
+            className={styles.Overlay}
+            style={{ opacity: (snapshot?.opacity ?? 100) / 100 }}
+        >
+            {snapshot ? (
+                <OverlayPanel
+                    session={snapshot.session}
+                    layout={snapshot.layout}
+                    options={snapshot.options}
+                    pendingReviews={snapshot.pendingReviews}
+                    visible={visible}
+                    layerShell={!!layerShell}
+                    controls={{ drag, buttons, timerEnabled: snapshot.timerEnabled }}
+                />
+            ) : (
+                <>
+                    <header className={styles.Header}>
+                        {drag}
+                        {buttons}
+                    </header>
+                    <p className={styles.Empty} role="status">
+                        Waiting for the current session…
+                    </p>
+                </>
+            )}
             {(moving || resizing) && (
                 <p className={styles.PlacementHint} role="status">
                     {moving ? "Moving" : "Resizing"} · Esc to cancel
@@ -139,13 +194,6 @@ export function SessionOverlay() {
             {error && (
                 <p className={styles.Error} role="alert">
                     {error}
-                </p>
-            )}
-            {snapshot ? (
-                <OverlayContent snapshot={snapshot} visible={visible} />
-            ) : (
-                <p className={styles.Empty} role="status">
-                    Waiting for the current session…
                 </p>
             )}
             {layerShell && (
@@ -162,91 +210,3 @@ export function SessionOverlay() {
         </main>
     );
 }
-
-function OverlayContent({ snapshot, visible }: { snapshot: OverlaySnapshot; visible: boolean }) {
-    const { session } = snapshot;
-    const elapsedMs = useElapsedTime(session, visible);
-    const { entries, grindSpotId } = session;
-    const totals = useMemo(() => calculateEntryTotals(entries), [entries]);
-    const netPerHour = elapsedMs > 0 ? totals.net / (elapsedMs / 3_600_000) : 0;
-    return (
-        <>
-            <section className={styles.Metrics} aria-label="Session earnings">
-                <div>
-                    <span>Silver/h</span>
-                    <OverlaySilver value={elapsedMs > 0 ? netPerHour : null} label="Net silver per hour" />
-                </div>
-                <div>
-                    <span>Net</span>
-                    <OverlaySilver value={totals.net} label="Session net silver" />
-                </div>
-            </section>
-            <OverlayDrops entries={entries} grindSpotId={grindSpotId} />
-        </>
-    );
-}
-
-function OverlaySilver({ value, label }: { value: number | null; label: string }) {
-    const fullAmount = value === null ? "—" : formatSilver(value);
-    return (
-        <strong title={`${label}: ${fullAmount}`}>
-            <span className="sr-only">{`${label}: ${fullAmount}`}</span>
-            <span aria-hidden="true">{value === null ? "—" : formatOverlaySilver(value)}</span>
-        </strong>
-    );
-}
-
-function OverlayPending({ count }: { count: number }) {
-    const label = `${count} ${count === 1 ? "drop needs" : "drops need"} attention`;
-    return (
-        <span className={styles.Pending} title={label}>
-            <span className="sr-only">{label}</span>
-            <span aria-hidden="true">{count}</span>
-        </span>
-    );
-}
-
-function OverlayClock({ snapshot, visible }: { snapshot: OverlaySnapshot; visible: boolean }) {
-    const elapsedMs = useElapsedTime(snapshot.session, visible);
-    return (
-        <div className={styles.Clock}>
-            <time title="Session time">
-                <span className="sr-only">Session time: </span>
-                {formatDuration(elapsedMs)}
-            </time>
-            <OverlayTimerButton key={snapshot.session.id} session={snapshot.session} enabled={snapshot.timerEnabled} />
-        </div>
-    );
-}
-
-const OverlayDrops = memo(function OverlayDrops({
-    entries,
-    grindSpotId,
-}: Pick<OverlaySnapshot["session"], "entries" | "grindSpotId">) {
-    const drops = aggregateDrops(entries);
-    return (
-        <>
-            {/* biome-ignore lint/a11y/noNoninteractiveTabindex: The loot list scrolls independently and needs keyboard access. */}
-            <ul className={styles.Drops} aria-label="Dropped items" tabIndex={0}>
-                {drops.map(({ name, quantity }) => {
-                    const icon = getDropIcon(grindSpotId, name);
-                    const formattedQuantity = quantityFormatter.format(quantity);
-                    const label = `${name}: ${formattedQuantity}`;
-                    return (
-                        <li key={name} title={label} aria-label={label}>
-                            {icon ? (
-                                <img src={icon} alt="" />
-                            ) : (
-                                <span className={styles.Fallback} aria-hidden="true">
-                                    {name.slice(0, 2)}
-                                </span>
-                            )}
-                            <span className={styles.Quantity}>{formattedQuantity}</span>
-                        </li>
-                    );
-                })}
-            </ul>
-            {drops.length === 0 && <p className={styles.Empty}>No drops yet</p>}
-        </>
-    );
-});

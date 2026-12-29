@@ -29,6 +29,8 @@
     "allow-load-loot-font",
     "allow-save-loot-font",
     "allow-quantity-learning",
+    "allow-load-overlay-layouts",
+    "allow-save-overlay-layouts",
     "allow-load-overlay-opacity",
     "allow-save-overlay-opacity",
     "allow-load-theme",

@@ -165,6 +165,9 @@ Rows cascade with their session. As with migration 5, sessions created before th
 - Garmoth API keys, fetched character summaries, and the selected character are stored in the existing local `settings`
   table. The API key is never returned to the frontend after it is saved. On Unix, the application-data directory and
   SQLite files are restricted to the current user.
+- `session_overlay_layouts` stores JSON with the active layout and separate Pace, Strip and Drops options. Each layout
+  stores metric switches, a drop view (off, icons or rows) and hidden item names. The main window supplies defaults
+  with Pace active when the key is absent. At least one metric or the drop list must remain visible.
 - Overlay opacity uses the `session_overlay_opacity` setting (integer percent, 25–100; default 100). No migration is needed.
   Linux ignores a stored value because its overlay window is opaque.
 - The theme uses the `theme` setting (`light` or `dark`; default dark). Grind-spot favorites and the eight most recent

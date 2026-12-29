@@ -1,11 +1,20 @@
 import { invoke } from "@tauri-apps/api/core";
 import { emitTo, listen } from "@tauri-apps/api/event";
+import { defaultLayouts, type OverlayLayouts } from "../components/SessionOverlay/overlayLayouts";
 import {
     OVERLAY_TIMER_REQUEST,
     OVERLAY_TIMER_RESULT,
     type OverlayTimerAction,
     type OverlayTimerResult,
 } from "../components/SessionOverlay/overlaySnapshot";
+
+export async function loadOverlayLayouts() {
+    return (await invoke<OverlayLayouts | null>("load_overlay_layouts")) ?? defaultLayouts;
+}
+
+export function saveOverlayLayouts(layouts: OverlayLayouts) {
+    return invoke<void>("save_overlay_layouts", { layouts });
+}
 
 export function loadOverlayOpacity() {
     return invoke<number>("load_overlay_opacity");
@@ -44,7 +53,7 @@ export function sessionOverlaySupportsOpacity() {
 }
 
 export function adjustSessionOverlay(
-    action: "move" | "resize" | "nextMonitor" | "beginMove" | "beginResize" | "finish" | "cancel",
+    action: "move" | "resize" | "nextMonitor" | "fit" | "beginMove" | "beginResize" | "finish" | "cancel",
     dx = 0,
     dy = 0,
 ) {

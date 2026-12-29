@@ -12,12 +12,13 @@ import {
     type Theme,
     type TrendView,
 } from "./api/preferences";
-import { loadOverlayOpacity, saveOverlayOpacity } from "./api/sessionOverlay";
+import { loadOverlayLayouts, loadOverlayOpacity, saveOverlayLayouts, saveOverlayOpacity } from "./api/sessionOverlay";
 import { loadDebugRoiSamplesEnabled, saveDebugRoiSamplesEnabled } from "./api/tauri";
 import { AppShell, type AppView } from "./components/AppShell/AppShell";
 import type { SpotPreferences } from "./components/GrindSpotPicker/preferences";
 import { focusLootReview } from "./components/LiveLootCapture/LootReview";
 import type { CaptureSummary } from "./components/LiveLootCapture/useLiveLootCapture";
+import { defaultLayouts } from "./components/SessionOverlay/overlayLayouts";
 import { emptyItemLists, type ItemLists } from "./domain/itemLists";
 import { useLiveSession } from "./hooks/useLiveSession";
 import { usePersistedSession } from "./hooks/usePersistedSession";
@@ -47,6 +48,13 @@ export function App() {
     );
     // Editing waits for the saved lists, so a failed load is never overwritten with empty ones.
     const itemLists = usePersistedSetting<ItemLists>(emptyItemLists, loadItemLists, saveItemLists, "item lists", true);
+    const overlayLayouts = usePersistedSetting(
+        defaultLayouts,
+        loadOverlayLayouts,
+        saveOverlayLayouts,
+        "overlay layouts",
+        true,
+    );
     const overlayOpacity = usePersistedSetting(100, loadOverlayOpacity, saveOverlayOpacity, "opacity");
     const trendView = usePersistedSetting<TrendView>("net", loadTrendView, saveTrendView, "graph view");
     // Capture must not guess the in-game font, so a failed load stays unready until a font is saved.
@@ -64,6 +72,7 @@ export function App() {
         // Reads drops that paced OCR still holds, briefly, so closing right after a pack keeps them.
         await stopCaptureRef.current?.();
         const flushes = [
+            overlayLayouts.flush(),
             overlayOpacity.flush(),
             lootFont.flush(),
             theme.flush(),
@@ -88,6 +97,8 @@ export function App() {
             session: persistedSession.session,
             theme: theme.value,
             opacity: overlayOpacity.value,
+            layout: overlayLayouts.value.active,
+            options: overlayLayouts.value[overlayLayouts.value.active],
             timerEnabled: persistedSession.databaseLoaded && !persistedSession.closing,
             pendingReviews: captureStatus.pendingReviews,
         },
@@ -180,6 +191,9 @@ export function App() {
                         spotPreferences={spotPreferences}
                         itemLists={itemLists}
                         onOpenCapture={openCaptureSetup}
+                        pendingReviews={captureStatus.pendingReviews}
+                        overlayLayouts={overlayLayouts}
+                        layerShell={overlay.layerShell}
                         overlayOpacity={overlay.supportsOpacity ? overlayOpacity : null}
                         lootFont={lootFont}
                         debugRoiSamples={import.meta.env.DEV ? debugRoiSamples : null}

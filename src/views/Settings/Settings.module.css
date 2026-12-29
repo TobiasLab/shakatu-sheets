@@ -104,6 +104,9 @@
     font-size: 12px;
     font-variant-numeric: tabular-nums;
 }
+.Preferences > section > .Error {
+    grid-column: 1 / -1;
+}
 .Error {
     display: grid;
     justify-items: start;

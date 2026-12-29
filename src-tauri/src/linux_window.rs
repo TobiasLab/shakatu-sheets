@@ -345,7 +345,7 @@ fn apply(window: &gtk::ApplicationWindow, placement: Placement, (dx, dy): (i32, 
             let height = size_on_axis(
                 height,
                 dy,
-                180,
+                64,
                 window.layer_shell_margin(Edge::Top),
                 bounds.height(),
             );
@@ -380,6 +380,10 @@ pub(crate) fn adjust(
         OverlayAdjustment::Resize => apply(&window, size, (dx, dy)),
         OverlayAdjustment::BeginMove => begin_drag(&window, position),
         OverlayAdjustment::BeginResize => begin_drag(&window, size),
+        OverlayAdjustment::Fit => {
+            window.set_size_request(dx, dy);
+            window.resize(1, 1);
+        }
         OverlayAdjustment::NextMonitor => {
             let display = window.display();
             let count = display.n_monitors();

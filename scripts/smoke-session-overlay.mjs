@@ -16,10 +16,12 @@ import { useSelfImprovement } from "./hooks/useSelfImprovement";
 import { useMarketPrices } from "./hooks/useMarketPrices";
 import { getGrindSpot, getMarketItemIds } from "./data/grindSpots";
 import { SettingsView } from "./views/Settings/Settings";
-import { loadOverlayOpacity, requestOverlayTimer, saveOverlayOpacity } from "./api/sessionOverlay";
+import { defaultLayouts } from "./components/SessionOverlay/overlayLayouts";
+import { loadOverlayLayouts, saveOverlayLayouts, loadOverlayOpacity, requestOverlayTimer, saveOverlayOpacity } from "./api/sessionOverlay";
 import { SessionOverlay } from "./components/SessionOverlay/SessionOverlay";
 import { createEntry } from "./domain/session";
 import { emptyItemLists } from "./domain/itemLists";
+import "@fontsource-variable/inter/wght.css";
 import "./index.css";
 
 document.documentElement.dataset.window = "session-overlay";
@@ -27,11 +29,13 @@ function Harness() {
     const [theme, setTheme] = useState("dark");
     const [settingsVisible, setSettingsVisible] = useState(true);
     const [pendingReviews, setPendingReviews] = useState(0);
+    const layouts = usePersistedSetting(defaultLayouts, loadOverlayLayouts, saveOverlayLayouts, "overlay layouts", true);
+    window.layout = { layout: layouts.value.active, options: layouts.value[layouts.value.active] };
     const opacity = usePersistedSetting(100, loadOverlayOpacity, saveOverlayOpacity, "opacity");
     const lootFont = usePersistedSetting("korean", loadLootFont, saveLootFont, "in-game font", true);
     const themeSetting = { value: theme, update: setTheme, loaded: true, saving: false, error: "", failedTo: null, retry: () => {}, flush: async () => {} };
     const selfImprovement = useSelfImprovement();
-    const persisted = usePersistedSession(opacity.flush);
+    const persisted = usePersistedSession(async () => { await Promise.all([layouts.flush(), opacity.flush()]); });
     const spot = getGrindSpot(persisted.session.grindSpotId);
     const market = useMarketPrices(persisted.databaseLoaded, persisted.session.region, spot.id);
     const marketController = {
@@ -40,7 +44,7 @@ function Harness() {
         changeRegion: region => persisted.dispatch({ type: "set-region", region }), changeGrindSpot: () => {},
     };
     const overlay = useSessionOverlay({
-        session: persisted.session, theme, opacity: opacity.value,
+        session: persisted.session, theme, ...window.layout, opacity: opacity.value,
         timerEnabled: persisted.databaseLoaded && !persisted.closing, pendingReviews,
     }, persisted.requestOverlayTimer);
     window.currentSession = persisted.session;
@@ -62,7 +66,7 @@ function Harness() {
     window.showSettings = setSettingsVisible;
     window.openOverlay = overlay.openOverlay;
     return <><p id="publisher-error">{overlay.error}</p>
-        {settingsVisible && <SettingsView itemLists={{ ...themeSetting, value: emptyItemLists }} selfImprovement={selfImprovement} marketController={marketController} lootFont={lootFont} theme={themeSetting} spotPreferences={{ value: { favorites: [], recent: [] }, loaded: true, saving: false, error: "", failedTo: null, update: async () => {}, retry: () => {}, flush: async () => {} }} onOpenCapture={() => {}} overlayOpacity={opacity} />}
+        {settingsVisible && <SettingsView layerShell={overlay.layerShell} overlayLayouts={layouts} pendingReviews={pendingReviews} itemLists={{ ...themeSetting, value: emptyItemLists }} selfImprovement={selfImprovement} marketController={marketController} lootFont={lootFont} theme={themeSetting} spotPreferences={{ value: { favorites: [], recent: [] }, loaded: true, saving: false, error: "", failedTo: null, update: async () => {}, retry: () => {}, flush: async () => {} }} onOpenCapture={() => {}} overlayOpacity={opacity} />}
         <SessionOverlay /></>;
 }
 ReactDOM.createRoot(document.getElementById("root")).render(<React.StrictMode><Harness /></React.StrictMode>);
@@ -82,7 +86,7 @@ function installTauriMock() {
         Object.defineProperty(formatter, "format", {
             value: (...values) => {
                 window.__formats++;
-                if (args[0] === "de-DE") window.__itemFormats++;
+                if (args[0] === "de-DE" || args[1]?.maximumFractionDigits === 0) window.__itemFormats++;
                 return format(...values);
             },
         });
@@ -138,6 +142,13 @@ function installTauriMock() {
                     return window.__supportsOpacity ?? true;
                 case "adjust_session_overlay":
                     if (window.__failPlacement) throw Error("Synthetic placement failure");
+                    return;
+                case "load_overlay_layouts":
+                    return window.__savedLayouts ?? null;
+                case "save_overlay_layouts":
+                    await new Promise((resolve) => setTimeout(resolve, 20));
+                    if (window.__failLayouts) throw Error("Synthetic layout save failure");
+                    window.__savedLayouts = structuredClone(args.layouts);
                     return;
                 case "load_overlay_opacity":
                     return window.__savedOpacity;
@@ -225,6 +236,7 @@ async function until(expression) {
 }
 const server = await createServer({
     configFile: false,
+    optimizeDeps: { include: ["@tauri-apps/api/dpi"] },
     root: process.env.SESSION_PERF_ROOT ?? fileURLToPath(new URL("..", import.meta.url)),
     plugins: [
         {
@@ -260,13 +272,13 @@ try {
         if (!process.env.BASELINE) assert.equal(hiddenMessages, 0);
         await evaluate("window.openOverlay()");
         await until(
-            `document.querySelector('time') && document.querySelectorAll('main ul[aria-label] > li').length === ${count}`,
+            `document.querySelector('main time') && document.querySelectorAll('main ul[aria-label] > li').length === ${count}`,
         );
         await evaluate("window.__formats=0;window.__itemFormats=0;window.__calls=[]");
-        const start = await evaluate('document.querySelector("time").textContent');
+        const start = await evaluate('document.querySelector("main time").textContent');
         await sleep(2200);
         const formattingCalls = await evaluate("window.__formats");
-        assert.notEqual(await evaluate('document.querySelector("time").textContent'), start);
+        assert.notEqual(await evaluate('document.querySelector("main time").textContent'), start);
         if (!process.env.BASELINE) {
             assert.equal(await evaluate("window.__itemFormats"), 0, "Timer ticks must not reformat item quantities");
         }
@@ -276,9 +288,9 @@ try {
         await evaluate('document.querySelector("[aria-label=\\"Hide session overlay\\"]").click()');
         await sleep(100);
         if (!process.env.BASELINE) {
-            const stopped = await evaluate('document.querySelector("time").textContent');
+            const stopped = await evaluate('document.querySelector("main time").textContent');
             await sleep(1100);
-            assert.equal(await evaluate('document.querySelector("time").textContent'), stopped);
+            assert.equal(await evaluate('document.querySelector("main time").textContent'), stopped);
         }
     }
     if (!process.env.BASELINE) {
@@ -327,9 +339,115 @@ try {
         await sleep(100);
         const focused = await evaluate('window.__calls.some(c => c.command === "plugin:window|set_focus")');
         assert.equal(focused, !process.env.OVERLAY_LAYER_SHELL, "Layer overlays must not request focus on opening");
+        const choose = async (label) => {
+            await evaluate(
+                `[...document.querySelectorAll("#appearance button")].find(el=>el.textContent==='${label}').click()`,
+            );
+            await sleep(55);
+        };
+        const toggle = async (label) => {
+            await evaluate(
+                `[...document.querySelectorAll("#appearance label")].find(el=>el.textContent==='${label}').querySelector("input").click()`,
+            );
+            await sleep(55);
+        };
+        await choose("Strip");
+        await until(
+            'window.__savedLayouts?.active==="strip" && document.querySelector("main").dataset.layout==="strip"',
+        );
+        assert(await evaluate('!document.querySelector("main ul") && !!document.querySelector("main time")'));
+        await until(
+            'window.__calls.some(c=>c.command==="adjust_session_overlay" && c.args.action==="fit" && c.args.dx===428 && c.args.dy<90)',
+        );
+        await toggle("Timer & controls");
+        await until('!document.querySelector("main time") && !document.querySelector("#appearance time")');
+        await toggle("Session net");
+        assert(
+            await evaluate(
+                `[...document.querySelectorAll("#appearance label")].find(el=>el.textContent==="Silver / hour").querySelector("input").disabled`,
+            ),
+            "Cannot hide the last readout",
+        );
+        await toggle("Session net");
+        await choose("Drops");
+        await until(
+            'document.querySelector("main").innerText.includes("Per hour") && !!document.querySelector("main time")',
+        );
+        const net = 'document.querySelectorAll("main strong")[1].title';
+        const before = await evaluate(net);
+        await choose("Choose items");
+        await until('document.activeElement.textContent==="Done"');
+        await toggle("Item 0");
+        await until(
+            'window.__savedLayouts.drops.hiddenItems.includes("Item 0") && document.querySelectorAll("main ul li").length===29 && document.querySelectorAll("#appearance ul li").length===29',
+        );
+        assert.equal(await evaluate(net), before, "Hidden drops still contribute to session net");
+        await choose("Done");
+        await until('document.activeElement.textContent==="Choose items"');
+        await choose("Strip");
+        assert(await evaluate('!document.querySelector("main time")'), "Each layout keeps its own options");
+        await choose("Pace");
+        await until('document.querySelectorAll("main ul li").length===30 && !!document.querySelector("main time")');
+        await choose("Off");
+        await until('!document.querySelector("main ul")');
+        await choose("Icons");
+        await until('!!document.querySelector("main ul li")');
+        await evaluate("window.__failLayouts=true");
+        await toggle("Trash / hour");
+        await until('document.body.innerText.includes("Synthetic layout save failure")');
+        await evaluate("window.__failLayouts=false");
+        await choose("Retry save");
+        await until("!window.__savedLayouts.pace.trash");
+        await toggle("Trash / hour");
+        console.info("Overlay layout, filtering, preview and retry passed");
         // Resize with large/negative earnings and a scrolling loot list: values must retain their unit and position.
         await evaluate('window.showSettings(false);document.querySelector("#publisher-error").style.display="none"');
         await until('!document.querySelector("#overlay-opacity")');
+        await send("Emulation.setDeviceMetricsOverride", {
+            width: 360,
+            height: 208,
+            deviceScaleFactor: 1,
+            mobile: false,
+        });
+        assert(
+            await evaluate(`parseFloat(getComputedStyle(document.querySelector("main strong")).fontSize) >= 27`),
+            "Pace keeps the full-size rate at the native 208px height",
+        );
+        await evaluate(`window.__calls=[];window.__event("session-overlay-state", {...window.layout, layout:"drops",
+            session:{...window.currentSession,status:"paused",elapsedMs:3600000,startedAt:null,
+                entries:[{...window.currentSession.entries[0],name:window.overlayLootNames[0],quantity:1234567,unitPrice:0}]},
+            theme:"dark",timerEnabled:true,opacity:100,pendingReviews:0})`);
+        const fits = 'window.__calls.filter(c=>c.command==="adjust_session_overlay" && c.args.action==="fit")';
+        await until(`${fits}.length>0`);
+        const fit = await evaluate(`${fits}.at(-1).args`);
+        const resize = (height) =>
+            send("Emulation.setDeviceMetricsOverride", {
+                width: fit.dx,
+                height,
+                deviceScaleFactor: 1,
+                mobile: false,
+            });
+        await resize(fit.dy);
+        await sleep(100);
+        assert(
+            await evaluate(`(() => {
+            const item=document.querySelector("main ul li");
+            return item.offsetWidth===48 && item.lastElementChild.textContent==="1.23M"
+                && item.title.includes("1,234,567") && item.getAttribute("aria-label")===item.title;
+        })()`),
+            "Long badges keep the tile size and expose the exact count",
+        );
+        // Force a metric reflow without another snapshot or a change in the number of items.
+        await evaluate('window.__calls=[];document.querySelector("main section").style.flexDirection="column"');
+        await until(`${fits}.some(c=>c.args.dy>${fit.dy})`);
+        const taller = await evaluate(`${fits}.at(-1).args.dy`);
+        await resize(taller);
+        await sleep(100);
+        await resize(taller + 40);
+        await evaluate('window.__calls=[];document.querySelector("main section").style.flexDirection=""');
+        await sleep(150);
+        assert.equal(await evaluate(`${fits}.length`), 0, "A manual size survives later reflows");
+        await send("Emulation.clearDeviceMetricsOverride");
         for (const width of [480, 380, 360, 320]) {
             await send("Emulation.setDeviceMetricsOverride", {
                 width,
@@ -337,7 +455,7 @@ try {
                 deviceScaleFactor: 1,
                 mobile: false,
             });
-            let previousRight = null;
+            let previousLeft = null;
             for (const [amount, expected] of [
                 [300990000, "300.99M"],
                 [999999999, "999.99M"],
@@ -345,7 +463,7 @@ try {
                 [9007199254740991, "9007.19T"],
             ]) {
                 for (const theme of ["dark", "light"]) {
-                    await evaluate(`window.__event("session-overlay-state", {
+                    await evaluate(`window.__event("session-overlay-state", {...window.layout,
                         session: {...window.currentSession, status:"paused", elapsedMs:3600000, startedAt:null,
                             entries:Array.from({length:30},(_,i)=>({id:String(i),name:window.overlayLootNames[i] ?? "Loot "+i,quantity:1,
                                 unitPrice:i===0?Math.abs(${amount}):0,valuation:${amount}<0?"expense":"vendor",
@@ -362,25 +480,38 @@ try {
                         const stats=[...document.querySelectorAll('[aria-label="Session earnings"] strong')];
                         return {headerHeight:header.height, lootTop:loot.getBoundingClientRect().top-main.top,
                             lootHeight:loot.clientHeight, scrolls:loot.scrollHeight>loot.clientHeight,
-                            right:stats.map(el=>el.getBoundingClientRect().right),
+                            left:stats.map(el=>el.getBoundingClientRect().left),
                             fits:stats.every(el=>{
                                 const value=[...el.querySelectorAll('[aria-hidden]')].find(s=>getComputedStyle(s).display!=='none');
                                 const r=value.getBoundingClientRect(), label=el.previousElementSibling.getBoundingClientRect();
-                                return r.left>=label.right+3 && r.right<=main.right-8 && r.height<=21;
+                                return (r.top>=label.bottom-1 || r.left>=label.right+3) && r.left>=main.left && r.right<=main.right-8 && r.height<=34;
                             }),
                             controls:[...document.querySelectorAll('main header button,main header > span,main time')].every(el=>{
-                                const r=el.getBoundingClientRect();return r.left>=main.left && r.right<=main.right && r.top>=main.top && r.bottom<=main.top+34;
+                                const r=el.getBoundingClientRect();return r.left>=main.left && r.right<=main.right && r.top>=main.top && r.bottom<=loot.getBoundingClientRect().top;
                             })};
                     })()`);
                     assert(
                         geometry.fits && geometry.controls,
                         `Stats and controls fit at ${width}px: ${JSON.stringify(geometry)}`,
                     );
-                    assert(geometry.headerHeight <= 28 && geometry.lootTop <= 68 && geometry.lootHeight >= 100);
+                    assert(
+                        geometry.headerHeight <= 40 &&
+                            geometry.lootTop + geometry.lootHeight <= 180 &&
+                            geometry.lootHeight >= 70,
+                        JSON.stringify(geometry),
+                    );
+                    assert(
+                        await evaluate(`(() => {
+                        const tile=document.querySelector("main ul li"), icon=tile.querySelector("img");
+                        const r=tile.getBoundingClientRect(), q=tile.lastElementChild.getBoundingClientRect();
+                        return r.width===48 && r.height===48 && icon?.width===46 && r.bottom-q.bottom===2 && r.right-q.right===3;
+                    })()`),
+                        "Quantities sit in the lower right of full-size icon tiles",
+                    );
                     assert(geometry.scrolls, "Loot scrolls independently in a short window");
-                    if (previousRight)
-                        assert.deepEqual(geometry.right, previousRight, "Earnings stay anchored as values change");
-                    previousRight = geometry.right;
+                    if (previousLeft)
+                        assert.deepEqual(geometry.left, previousLeft, "Earnings stay anchored as values change");
+                    previousLeft = geometry.left;
                     if (process.env.UI_SMOKE_OUTPUT && amount === 300990000 && [320, 480].includes(width)) {
                         await mkdir(process.env.UI_SMOKE_OUTPUT, { recursive: true });
                         const { data } = await send("Page.captureScreenshot", { format: "png" });
@@ -396,7 +527,7 @@ try {
         await evaluate("window.showSettings(true)");
         await until('!!document.querySelector("#overlay-opacity")');
         await evaluate(
-            'window.__event("session-overlay-state",{session:window.currentSession,theme:"light",timerEnabled:true,opacity:65,pendingReviews:0})',
+            'window.__event("session-overlay-state",{...window.layout,session:window.currentSession,theme:"light",timerEnabled:true,opacity:65,pendingReviews:0})',
         );
         await until(`!!document.querySelector('[aria-label="Pause timer"]')`);
         if (process.env.OVERLAY_LAYER_SHELL) {
@@ -581,15 +712,15 @@ try {
         await until(
             'window.__savedSession.status === "paused" && !!document.querySelector(\'[aria-label="Resume timer"]:not(:disabled)\')',
         );
-        const pausedTime = await evaluate('document.querySelector("time").textContent');
+        const pausedTime = await evaluate('document.querySelector("main time").textContent');
         await sleep(1200);
-        assert.equal(await evaluate('document.querySelector("time").textContent'), pausedTime);
+        assert.equal(await evaluate('document.querySelector("main time").textContent'), pausedTime);
         await clickTimer("Resume timer");
         await until(
             'window.__savedSession.status === "running" && !!document.querySelector(\'[aria-label="Pause timer"]:not(:disabled)\')',
         );
         await sleep(1200);
-        assert.notEqual(await evaluate('document.querySelector("time").textContent'), pausedTime);
+        assert.notEqual(await evaluate('document.querySelector("main time").textContent'), pausedTime);
         assert.match(
             await evaluate(`window.requestTimer('stale-session', 'pause').then(()=>'',String)`),
             /session has changed/,

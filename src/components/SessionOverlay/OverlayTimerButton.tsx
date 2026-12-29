@@ -14,7 +14,7 @@ export function OverlayTimerButton({ session, enabled }: { session: SessionState
             {session.status !== "finished" && (
                 <button
                     type="button"
-                    className={`button primary-button ${styles.TimerButton}`}
+                    className={`button ${styles.TimerButton}`}
                     aria-label={label}
                     aria-busy={busy}
                     title={busy ? "Updating timer…" : label}

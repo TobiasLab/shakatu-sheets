@@ -1,6 +1,8 @@
 import type { Theme } from "../../api/preferences";
 import type { SessionEntry, SessionState } from "../../domain/session";
 
+import type { OverlayLayout, OverlayOptions } from "./overlayLayouts";
+
 export const OVERLAY_STATE = "session-overlay-state";
 export const OVERLAY_VISIBILITY_CHANGED = "session-overlay-visibility-changed";
 export const OVERLAY_READY = "session-overlay-ready";
@@ -14,6 +16,8 @@ export type OverlaySnapshot = {
     theme: Theme;
     timerEnabled: boolean;
     opacity: number;
+    layout: OverlayLayout;
+    options: OverlayOptions;
     pendingReviews: number;
 };
 

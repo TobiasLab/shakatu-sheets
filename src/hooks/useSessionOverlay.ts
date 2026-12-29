@@ -17,11 +17,12 @@ export function useSessionOverlay(
     snapshot: OverlaySnapshot,
     onTimerRequest: (request: OverlayTimerRequest) => string | null,
 ) {
-    const { session, theme, timerEnabled, opacity, pendingReviews } = snapshot;
+    const { session, theme, timerEnabled, opacity, pendingReviews, layout, options } = snapshot;
     const timerHandler = useRef(onTimerRequest);
     const latest = useRef(snapshot);
     const visible = useRef(false);
     const [error, setError] = useState("");
+    const [layerShell, setLayerShell] = useState<boolean | null>(null);
     const [supportsOpacity, setSupportsOpacity] = useState(false);
     useLayoutEffect(() => {
         timerHandler.current = onTimerRequest;
@@ -29,6 +30,13 @@ export function useSessionOverlay(
     useEffect(() => {
         if (!isTauri()) return;
         let disposed = false;
+        void sessionOverlayUsesLayerShell()
+            .then((enabled) => {
+                if (!disposed) setLayerShell(enabled);
+            })
+            .catch((error) => {
+                if (!disposed) setError(String(error));
+            });
         void sessionOverlaySupportsOpacity()
             .then((supported) => {
                 if (!disposed) setSupportsOpacity(supported);
@@ -41,11 +49,19 @@ export function useSessionOverlay(
         };
     }, []);
     useEffect(() => {
-        latest.current = { session, theme, timerEnabled, opacity: supportsOpacity ? opacity : 100, pendingReviews };
+        latest.current = {
+            session,
+            theme,
+            layout,
+            options,
+            timerEnabled,
+            opacity: supportsOpacity ? opacity : 100,
+            pendingReviews,
+        };
         if (isTauri() && visible.current) {
             void emitTo("session-overlay", OVERLAY_STATE, latest.current).catch((error) => setError(String(error)));
         }
-    }, [session, theme, timerEnabled, opacity, supportsOpacity, pendingReviews]);
+    }, [session, theme, timerEnabled, opacity, supportsOpacity, pendingReviews, layout, options]);
     useEffect(() => {
         if (!isTauri()) return;
         let disposed = false;
@@ -93,10 +109,10 @@ export function useSessionOverlay(
             if (!overlay) throw new Error("Session overlay window is unavailable. Restart the desktop app.");
             await overlay.show();
             await emit(OVERLAY_VISIBILITY_CHANGED);
-            if (!(await sessionOverlayUsesLayerShell())) await overlay.setFocus();
+            if (!(layerShell ?? (await sessionOverlayUsesLayerShell()))) await overlay.setFocus();
         } catch (error) {
             setError(`Could not open overlay: ${String(error)}`);
         }
     }
-    return { openOverlay, error, available: isTauri(), supportsOpacity };
+    return { openOverlay, error, available: isTauri(), supportsOpacity, layerShell: !!layerShell };
 }

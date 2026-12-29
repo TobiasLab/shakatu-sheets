@@ -11,7 +11,7 @@ dark.
 - **Shell.** A 44px top bar holds the Grind desk, History, and Settings tabs, capture status, and save state. Away from
   the desk, it also shows the running session's spot, time, and silver per hour; clicking it returns to the desk. While
   captures await review, a warning pill shows their count everywhere and opens the Needs attention queue; the session
-  overlay shows the same count in its header. The top bar replaces the system title bar: dragging it moves the window,
+  overlay can show the same count in its header. The top bar replaces the system title bar: dragging it moves the window,
   double-clicking it toggles maximize, and minimize, maximize, and close buttons sit at its right end.
 - **Grind desk.** The grind spot is the heading, with variant prefixes such as `[Dehkia 2]` shown as tags. One readout
   row shows net silver/hour, session net, a session trend, and session time beside the timer controls. A paused
@@ -49,6 +49,7 @@ dark.
   receipt shows the session trend beside its figures, with the same switch and readout as the desk; sessions
   created before net samples were recorded (migration 5) show no trend rather than a straight line.
 - **Settings.** A sticky section index sits beside open sections. Each section has a label column and a form column.
+  Appearance previews each overlay layout and lets users select metrics, drop presentation and individual items.
   Items holds the ignored items and the items added at every grind spot (name and unit price).
 
 ## Sessions and prices

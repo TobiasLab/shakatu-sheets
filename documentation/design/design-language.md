@@ -205,10 +205,12 @@ the active marker turns its stem to the accent and its value to strong text.
 
 ## The session overlay
 
-The overlay (`SessionOverlay`) is the reference design and changes only on request. It shares the theme tokens but keeps
-its own compact rules: 8px padding, 10–14px text, 48px icon tiles with a dark quantity badge, and no extra labels.
-While captures wait in Needs attention, a small warning pill with their count sits in the header before the session
-time, so the user sees it while playing fullscreen; it is hidden when nothing is pending.
+The overlay and its Settings preview share a panel and theme tokens. Pace emphasizes silver per hour in gold, with
+session net and trash per hour below. Strip fits the timer and earnings in one row by default. Drops pairs each item
+with its quantity and hourly rate. Keep the drag handle and close action available in every layout.
+Use tabular numbers, 11px secondary labels and 48px icon tiles with the quantity badge over the lower right corner.
+Badges abbreviate counts of 100,000 or more. Tooltips and accessible names retain exact counts.
+When enabled, a warning pill in the header shows the Needs attention count only while reviews are pending.
 
 ## Reviewing a UI change
 
