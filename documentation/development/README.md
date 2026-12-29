@@ -278,12 +278,14 @@ native Wayland operation before testing packaged builds. Linux builds require th
 listed above, and distribution packages must include its runtime library.
 
 Open the pop-out, focus BDO in borderless fullscreen, Alt-Tab away/back, and minimize the main app. Check that the overlay
-remains visible without taking keyboard focus when opened. Drag the header slowly and quickly, pause while holding
-the button, then reverse direction at a screen edge. With relative pointer support, the overlay should follow the
-cursor during the drag and stay put on release. Without relative motion it moves on release. Resize from the bottom
-right and check that the top left stays fixed, including at output edges. Check both handles with arrows and Shift,
-Escape during a drag, and keyboard focus after release or cancellation. On Sway 1.9 a margin change can move
-keyboard focus away, so refocus the handle before testing another arrow key. The display button cycles monitors.
+remains visible without taking keyboard focus when opened. On Hyprland, move the header by one pixel and pause
+without releasing the button. The moving hint should stay visible and the same press should continue to move the
+overlay. Repeat with the resize grip. Drag slowly and quickly, then reverse direction at a screen edge. With relative
+pointer support, the overlay should follow the cursor during the drag and stay put on release. Without relative motion
+it moves on release. Resize from the bottom right and check that the top left stays fixed, including at output edges.
+Check both handles with arrows and Shift, Escape during a drag, and keyboard focus after release or cancellation.
+On Sway 1.9 a margin change can move keyboard focus away, so refocus the handle before testing another arrow key.
+The display button cycles monitors.
 Hover each header button and check that the whole overlay stays drawn
 (the transparent overlay failed this on WebKitGTK 2.54 with NVIDIA). Check different monitor scales, hiding/reopening,
 timer controls, that Settings shows no opacity control on Linux, and capture regions (the visible overlay must not obscure loot being recognized). Verify compositor shortcuts remain
