@@ -1,6 +1,6 @@
 import { type KeyboardEvent, type PointerEvent, useState } from "react";
 import { grindSpotName } from "../../data/grindSpots";
-import { formatSignedSilver, formatTimestamp } from "../../format";
+import { formatSignedSilver, formatTimestamp, silverStyle } from "../../format";
 import styles from "./HistoryAnalytics.module.css";
 
 type CumulativePoint = { id: string; grindSpotId: string; finishedAt: number; net: number };
@@ -73,11 +73,12 @@ export function CumulativeChart({ points, showSpot }: { points: CumulativePoint[
                 <h2>Recorded net over time</h2>
                 {active ? (
                     <span>
-                        <strong>{formatSignedSilver(active.net)}</strong> after {where(active)}
+                        <strong style={silverStyle(active.net)}>{formatSignedSilver(active.net)}</strong> after{" "}
+                        {where(active)}
                     </span>
                 ) : (
                     <span>
-                        Total <strong>{formatSignedSilver(last.net)}</strong>
+                        Total <strong style={silverStyle(last.net)}>{formatSignedSilver(last.net)}</strong>
                     </span>
                 )}
             </figcaption>

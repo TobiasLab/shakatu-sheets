@@ -1,6 +1,6 @@
 import { type KeyboardEvent, memo, type PointerEvent, useState } from "react";
 import { grindSpotName } from "../../data/grindSpots";
-import { formatSignedSilver, formatTimestamp } from "../../format";
+import { formatSignedSilver, formatTimestamp, silverStyle } from "../../format";
 import styles from "./HistoryAnalytics.module.css";
 
 type SessionRate = { id: string; grindSpotId: string; finishedAt: number; rate: number };
@@ -107,13 +107,13 @@ export function SessionRateChart({
                 <h2>Net / hour by session</h2>
                 {active ? (
                     <span>
-                        <strong>{formatSignedSilver(active.rate)}/h</strong>{" "}
+                        <strong style={silverStyle(active.rate)}>{formatSignedSilver(active.rate)}/h</strong>{" "}
                         {showSpot && `${grindSpotName(active.grindSpotId)} · `}
                         {formatTimestamp(active.finishedAt)}
                     </span>
                 ) : (
                     <span>
-                        Average <strong>{formatSignedSilver(average)}/h</strong>
+                        Average <strong style={silverStyle(average)}>{formatSignedSilver(average)}/h</strong>
                     </span>
                 )}
             </figcaption>

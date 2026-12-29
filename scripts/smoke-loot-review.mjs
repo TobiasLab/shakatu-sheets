@@ -42,6 +42,7 @@ function Harness(){
    itemDictionary:['Black Stone','Ancient Spirit Dust','Caphras Stone'],
    resultDescription:result=>result.status==='dropped'?'Recognition capacity was full.':result.status==='failed'?'The notification could not be read.':'The item or quantity could not be confirmed.',
    clearReviewResults:()=>setReviews([]),dismissReviewResult:id=>setReviews(current=>current.filter(entry=>entry.id!==id)),
+   ignoreReviewItem:async()=>null,
    correctReviewResult:(id,item,quantity)=>{
     const entry=reviews.find(entry=>entry.id===id);
     if(!entry)return;
@@ -174,6 +175,13 @@ try {
     }
     await viewport(1280, 800);
     await evaluate(`document.documentElement.dataset.theme='dark'`);
+    await button("Ignore item");
+    await until(`document.activeElement.placeholder==="Exact in-game name"`);
+    await send("Input.dispatchKeyEvent", { type: "keyDown", key: "Escape", code: "Escape", windowsVirtualKeyCode: 27 });
+    await send("Input.dispatchKeyEvent", { type: "keyUp", key: "Escape", code: "Escape", windowsVirtualKeyCode: 27 });
+    await until(
+        `document.activeElement.textContent==="Ignore item" && document.activeElement.getAttribute("aria-expanded")==="false"`,
+    );
     await field("#loot-review-detail select", "Caphras Stone");
     await field("#loot-review-detail input", "7");
     await click("#review-select-10");

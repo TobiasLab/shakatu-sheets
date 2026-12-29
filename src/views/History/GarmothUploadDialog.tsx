@@ -6,7 +6,7 @@ import { Feedback } from "../../components/Feedback/Feedback";
 import { LootLedger } from "../../components/LootLedger/LootLedger";
 import { grindSpots } from "../../data/grindSpots";
 import { calculateTotals, type SessionEntry } from "../../domain/session";
-import { formatDuration, formatSilver, formatTimestamp } from "../../format";
+import { formatDuration, formatSilver, formatTimestamp, silverStyle } from "../../format";
 import {
     buildGarmothUpload,
     type GarmothUploadPreview,
@@ -57,6 +57,7 @@ export function GarmothUploadDialog({
           }
         : snapshot;
     const totals = calculateTotals(draft.entries, draft.elapsedMs);
+    const rate = draft.elapsedMs > 0 ? totals.netPerHour : null;
     let preview: GarmothUploadPreview | undefined;
     let previewError = "";
     try {
@@ -142,12 +143,15 @@ export function GarmothUploadDialog({
                     <section className={styles.Metrics} aria-label="Session summary">
                         <div className={dialogStyles.Metric}>
                             <span>Net silver / hour</span>
-                            <strong>{formatSilver(totals.netPerHour, true)}</strong>
+                            <strong style={silverStyle(rate)}>{rate === null ? "—" : formatSilver(rate, true)}</strong>
                         </div>
                         <div className={dialogStyles.Metric}>
                             <span>Session net</span>
-                            <strong>{formatSilver(totals.net, true)}</strong>
-                            <small>Expenses {formatSilver(totals.expenses)}</small>
+                            <strong style={silverStyle(totals.net)}>{formatSilver(totals.net, true)}</strong>
+                            <small>
+                                Expenses{" "}
+                                <span style={silverStyle(-totals.expenses)}>{formatSilver(-totals.expenses)}</span>
+                            </small>
                         </div>
                         <div className={dialogStyles.Metric}>
                             <span>Session time</span>

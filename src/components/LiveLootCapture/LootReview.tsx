@@ -48,6 +48,8 @@ export function LootReview({ controller }: { controller: ReviewController }) {
     const [confirmClear, setConfirmClear] = useState(false);
     const [ignoring, setIgnoring] = useState<{ id: number; name: string; error: string; saving: boolean } | null>(null);
     const clearButton = useRef<HTMLButtonElement>(null);
+    const ignoreButton = useRef<HTMLButtonElement>(null);
+    const ignoreName = useRef<HTMLInputElement>(null);
     const hadFocus = useRef(false);
     const selected =
         pending.find((entry) => entry.id === selectedId) ??
@@ -226,20 +228,22 @@ export function LootReview({ controller }: { controller: ReviewController }) {
                                 <button
                                     className="button subtle"
                                     type="button"
+                                    ref={ignoreButton}
                                     aria-expanded={ignoring?.id === selected.id}
                                     disabled={disabled}
-                                    onClick={() =>
-                                        setIgnoring(
-                                            ignoring?.id === selected.id
-                                                ? null
-                                                : {
-                                                      id: selected.id,
-                                                      name: readItemName(selected),
-                                                      error: "",
-                                                      saving: false,
-                                                  },
-                                        )
-                                    }
+                                    onClick={() => {
+                                        if (ignoring?.id === selected.id) {
+                                            setIgnoring(null);
+                                            return;
+                                        }
+                                        setIgnoring({
+                                            id: selected.id,
+                                            name: readItemName(selected),
+                                            error: "",
+                                            saving: false,
+                                        });
+                                        requestAnimationFrame(() => ignoreName.current?.focus());
+                                    }}
                                 >
                                     Ignore item
                                 </button>
@@ -260,6 +264,12 @@ export function LootReview({ controller }: { controller: ReviewController }) {
                     {ignoring?.id === selected.id && controller.ignoreReviewItem && (
                         <form
                             className={styles.IgnoreForm}
+                            onKeyDown={(event) => {
+                                if (event.key === "Escape" && !ignoring.saving) {
+                                    setIgnoring(null);
+                                    ignoreButton.current?.focus();
+                                }
+                            }}
                             onSubmit={async (event) => {
                                 event.preventDefault();
                                 if (!controller.ignoreReviewItem || ignoring.saving) return;
@@ -277,6 +287,7 @@ export function LootReview({ controller }: { controller: ReviewController }) {
                         >
                             <FormField label="Item to ignore" className={styles.ItemField}>
                                 <input
+                                    ref={ignoreName}
                                     value={ignoring.name}
                                     maxLength={100}
                                     required

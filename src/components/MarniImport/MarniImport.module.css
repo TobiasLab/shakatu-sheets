@@ -35,10 +35,6 @@
     background: var(--button-background);
     border-color: var(--button-border);
 }
-.FileButton:focus-within {
-    outline: 2px solid var(--focus-border);
-    outline-offset: 2px;
-}
 .FileButton input {
     position: absolute;
     width: 1px;

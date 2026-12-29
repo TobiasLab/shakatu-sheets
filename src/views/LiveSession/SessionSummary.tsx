@@ -2,9 +2,9 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import type { TrendView } from "../../api/preferences";
 import { loadSessionTrend } from "../../api/tauri";
 import { Icon } from "../../components/Icon/Icon";
-import { calculateEntryTotals } from "../../domain/session";
+import { calculateEntryTotals, calculateQuantityPerHour } from "../../domain/session";
 import type { SessionTrendData } from "../../domain/trend";
-import { formatDuration, formatSilver, formatSilverRate } from "../../format";
+import { formatDuration, formatSilver, formatSilverRate, silverStyle } from "../../format";
 import { useElapsedTime } from "../../hooks/useElapsedTime";
 import type { LiveSessionController } from "../../hooks/useLiveSession";
 import styles from "./LiveSession.module.css";
@@ -28,14 +28,44 @@ export function SessionMetrics({
     const elapsedMs = useElapsedTime(controller.session, visible);
     const entries = controller.session.entries;
     const totals = useMemo(() => calculateEntryTotals(entries), [entries]);
-    const netPerHour = elapsedMs > 0 ? totals.net / (elapsedMs / 3_600_000) : 0;
     const { session, databaseLoaded } = controller;
+    const net = databaseLoaded ? totals.net : null;
+    const netPerHour = net === null ? null : calculateQuantityPerHour(net, elapsedMs);
+    const deductions = totals.net - (totals.gross - totals.expenses);
     const [trend, setTrend] = useState<{ sessionId: string } & SessionTrendData>({
         sessionId: "",
         samples: [],
         drops: [],
     });
     const trendRequest = useRef(0);
+    const readout = useRef<HTMLElement>(null);
+    useEffect(() => {
+        const section = readout.current;
+        if (!visible || !section) return;
+
+        const openPanel = () => section.querySelector<HTMLDetailsElement>("details[open]");
+        function dismissOutside(event: Event) {
+            const panel = openPanel();
+            if (panel && event.target instanceof Node && !panel.contains(event.target)) panel.open = false;
+        }
+        function dismissOnEscape(event: KeyboardEvent) {
+            if (event.key !== "Escape") return;
+            const panel = openPanel();
+            if (!panel) return;
+            panel.open = false;
+            panel.querySelector("summary")?.focus();
+        }
+        document.addEventListener("pointerdown", dismissOutside);
+        document.addEventListener("focusin", dismissOutside);
+        document.addEventListener("keydown", dismissOnEscape);
+        return () => {
+            document.removeEventListener("pointerdown", dismissOutside);
+            document.removeEventListener("focusin", dismissOutside);
+            document.removeEventListener("keydown", dismissOnEscape);
+            const panel = openPanel();
+            if (panel) panel.open = false;
+        };
+    }, [visible]);
     // Every save that changes net records a sample, so reload once each save has finished.
     useEffect(() => {
         if (!databaseLoaded || !visible || !saved) return;
@@ -50,6 +80,7 @@ export function SessionMetrics({
     }, [databaseLoaded, visible, saved, session.id]);
     return (
         <section
+            ref={readout}
             className={styles.Readout}
             aria-label="Session summary"
             aria-busy={!controller.databaseLoaded}
@@ -57,15 +88,13 @@ export function SessionMetrics({
         >
             <article className={`${styles.Metric} ${styles.PrimaryMetric}`}>
                 <span>Net silver / hour</span>
-                {controller.databaseLoaded && elapsedMs > 0 ? (
-                    <strong>{formatSilverRate(netPerHour)}</strong>
-                ) : (
-                    <strong className={styles.NoValue}>—</strong>
-                )}
+                <strong style={silverStyle(netPerHour)}>
+                    {netPerHour === null ? "—" : formatSilverRate(netPerHour)}
+                </strong>
             </article>
             <article className={styles.Metric}>
                 <span>Session net</span>
-                <strong>{controller.databaseLoaded ? formatSilver(totals.net, true) : "—"}</strong>
+                <strong style={silverStyle(net)}>{net === null ? "—" : formatSilver(net, true)}</strong>
                 <details className={styles.Breakdown}>
                     <summary>Value breakdown</summary>
                     <dl>
@@ -75,11 +104,11 @@ export function SessionMetrics({
                         </div>
                         <div>
                             <dt>Expenses</dt>
-                            <dd>{formatSilver(totals.expenses, true)}</dd>
+                            <dd style={silverStyle(-totals.expenses)}>{formatSilver(-totals.expenses, true)}</dd>
                         </div>
                         <div>
                             <dt>Tax & deductions</dt>
-                            <dd>{formatSilver(totals.gross - totals.expenses - totals.net, true)}</dd>
+                            <dd style={silverStyle(deductions)}>{formatSilver(deductions, true)}</dd>
                         </div>
                     </dl>
                 </details>

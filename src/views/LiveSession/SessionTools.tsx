@@ -30,8 +30,12 @@ export function SessionTools({ controller, visible }: { controller: LiveSessionC
                     type="button"
                     disabled={controller.editingDisabled}
                     onClick={() => {
-                        entryDialog.current?.showModal();
-                        entryDialog.current?.querySelector<HTMLInputElement>('input[type="search"]')?.focus();
+                        const dialog = entryDialog.current;
+                        if (!dialog) return;
+                        dialog.showModal();
+                        dialog.scrollTop = 0;
+                        const field = controller.valuation === "expense" ? "form input" : 'input[type="search"]';
+                        dialog.querySelector<HTMLInputElement>(field)?.focus();
                     }}
                 >
                     <Icon name="plus" />

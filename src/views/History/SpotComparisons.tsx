@@ -1,6 +1,6 @@
 import { grindSpotName } from "../../data/grindSpots";
 import { netPerHour, type SpotSummary } from "../../domain/history";
-import { formatDuration, formatSilver } from "../../format";
+import { formatDuration, formatSilver, silverStyle } from "../../format";
 import styles from "./History.module.css";
 
 export function SpotComparisons({
@@ -52,7 +52,7 @@ export function SpotComparisons({
                                         </button>
                                     </th>
                                     <td>
-                                        <span className={styles.Rate}>
+                                        <span className={styles.Rate} style={silverStyle(rate)}>
                                             {rate !== null && rate > 0 && bestRate > 0 && (
                                                 <i
                                                     aria-hidden="true"
@@ -69,7 +69,7 @@ export function SpotComparisons({
                                         )}
                                     </td>
                                     <td>{formatDuration(spot.elapsedMs)}</td>
-                                    <td>{formatSilver(spot.net, true)}</td>
+                                    <td style={silverStyle(spot.net)}>{formatSilver(spot.net, true)}</td>
                                 </tr>
                             );
                         })}

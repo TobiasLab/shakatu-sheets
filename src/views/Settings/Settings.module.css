@@ -39,11 +39,11 @@
     gap: 32px;
     padding: 28px 0;
     border-top: 1px solid var(--line);
-    scroll-margin-top: 64px;
 }
 .Preferences > section:first-child {
     padding-top: 4px;
     border-top: 0;
+    scroll-margin-top: 20px;
 }
 .Preferences :global(.panel-heading),
 .SettingsGrid :global(.panel-heading) {
@@ -128,7 +128,6 @@
     color: var(--muted);
     font-size: 12px;
     font-weight: 500;
-    scroll-margin-top: 64px;
 }
 .SectionTitle span {
     padding: 3px 8px;
@@ -198,9 +197,12 @@
     margin: 0;
     accent-color: var(--gold);
 }
-.ThemeOption:focus-within {
+:global(:root:not([data-input="pointer"])) .ThemeOption:has(input:focus-visible) {
     outline: 2px solid var(--focus-border);
     outline-offset: 3px;
+}
+.ThemeOption input:focus-visible {
+    outline: none;
 }
 .ThemePreview {
     display: flex;

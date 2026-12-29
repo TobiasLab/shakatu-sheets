@@ -50,7 +50,7 @@ drawn over video and the white-on-dark quantity badges drawn over item artwork.
 
 | Use | Size | Weight |
 | --- | --- | --- |
-| Desk readout metrics (`--text-metric`) | 40px | 550, −0.03em |
+| Desk readout metrics (`--text-metric`) | 30–40px | 550, −0.03em |
 | History overview figures | 32px | 550 |
 | Receipt and dialog figures | 24–28px | 550 |
 | Spot heading on the desk | 22px | 600 |
@@ -118,7 +118,8 @@ Two themes, dark (default) and light, share the same token names. Every new toke
   horizontally at any width down to 640px; wide tables scroll inside their own region.
 - **Grind desk, top to bottom:** spot heading, readout row (silver/hour, net, session trend, time with timer
   controls), capture strip, drops. The readout, strip, and first row of drops must fit a 1440×900 window, and the layout
-  must stay usable at half of a 1920px screen.
+  must stay usable at half of a 1920px screen. Below 1280px, stack the actions under the time. Below 900px,
+  put the trend beneath the two silver figures. Omit that row when there is no trend.
 - **History:** title with the Sessions / Analytics switch, filter bar, overview figures, comparison table, then the
   session list beside one receipt panel, or the analytics readouts, session dot chart, cumulative net line, per-spot
   spread table (a box
@@ -126,7 +127,7 @@ Two themes, dark (default) and light, share the same token names. Every new toke
   steps, Time / Net switch), quarter-hour pacing bars, item table,
   market price table (a price line per row on a shared time axis), rare drop table
   (with a tick strip per item, drawn like the comparison bars), and rare drop log.
-  The receipt's figures row ends with the session trend when net samples exist.
+  Give the receipt's trend its own row when the figures leave less than 292px for the chart.
 - **Settings** has a sticky section index beside open sections. Each section has a label column up to 200px wide.
   Most forms use up to 570px of the remaining space. The consumable preset table and overlay editor can use the
   full form column. The table spans the section when space beside the index is tight (about 1000–1110px).
@@ -148,7 +149,8 @@ Reuse these before creating anything new. Class names refer to global classes in
   actions.
 - **Segmented control:** `.segmented` fieldset with `aria-pressed` buttons, for switching between two to four closely
   related views or values (Inventory/Ledger, Loot/Expense, EU/NA). Not for navigation between pages.
-- **Readout metric:** label above value, no box. The primary metric's value is gold. See `SessionSummary.tsx`.
+- **Readout metric:** label above value, no box. Use gold for the primary rate, `--negative` for losses and
+  `--muted` for unavailable rates. See `SessionSummary.tsx`.
 - **Inventory tile:** icon, quantity, value after tax, name, rate. One bordered tile per item, in an
   auto-fill grid of at least 236px.
 - **Tables:** open tables with an 11px `--muted` header, `--row-line` dividers, no zebra striping, numbers right-aligned.
@@ -201,6 +203,7 @@ the active marker turns its stem to the accent and its value to strong text.
   arrow key, Home/End, or Page Up/Down moves focus again. Keys that only move the caret keep it hidden, and text
   fields keep their gold border on focus.
 - Visual labels match accessible names; icon-only buttons have an `aria-label`.
+- Leave room for the focus ring at scroll boundaries. Keep focused fields clear of sticky dialog and ledger headers.
 - Live values that change without user action are announced sparingly (status regions), never every second.
 - Contrast rules above apply to both themes.
 
@@ -245,6 +248,9 @@ wrap or the visible item count changes. A manual resize takes priority until the
 Hiding and reopening the window preserves placement within the same app run.
 
 At panel widths of 340px or less, tighten gaps and numeric columns while keeping icon tiles full size.
+Keep the default Strip usable at 320×64. In its compact layout, place the timer button above the time and
+the optional display button under the drag handle. Keep the resize grip clear of Close. In Rows, reserve
+the same scrollbar gutter for the headings and list.
 In Pace windows up to 196px tall with secondary metrics and visible icons, reduce vertical spacing and use a
 22px rate. In Settings, stack the preview above the switches when the editor itself is 625px wide or narrower.
 

@@ -3,7 +3,7 @@ import { listFinishedSessions } from "../../api/tauri";
 import { type GrindSpotProfile, getGrindSpot } from "../../data/grindSpots";
 import { netPerHour, type SpotSummary } from "../../domain/history";
 import type { SessionState } from "../../domain/session";
-import { formatRelativeDay, formatSilver } from "../../format";
+import { formatRelativeDay, formatSilver, silverStyle } from "../../format";
 import type { PersistedSetting } from "../../hooks/usePersistedSetting";
 import { DialogHeader } from "../Dialog/DialogHeader";
 import { Feedback } from "../Feedback/Feedback";
@@ -317,7 +317,9 @@ export function GrindSpotPicker({
                                         </SelectionButton>
                                         {summary && (
                                             <span className={styles.SpotStats} id={statsId}>
-                                                <strong>{rate === null ? "—" : `${formatSilver(rate, true)}/h`}</strong>
+                                                <strong style={silverStyle(rate)}>
+                                                    {rate === null ? "—" : `${formatSilver(rate, true)}/h`}
+                                                </strong>
                                                 <small>
                                                     {summary.sessionCount}{" "}
                                                     {summary.sessionCount === 1 ? "session" : "sessions"} ·{" "}

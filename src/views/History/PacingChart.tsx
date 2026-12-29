@@ -1,6 +1,6 @@
 import { type KeyboardEvent, type PointerEvent, useState } from "react";
 import { PACING_STRETCH_MS, pacingStretches, type SessionPacing } from "../../domain/analytics";
-import { formatSignedSilver } from "../../format";
+import { formatSignedSilver, silverStyle } from "../../format";
 import styles from "./HistoryAnalytics.module.css";
 
 // Below this many sessions a stretch's average is mostly one session's luck, so its bar is faded.
@@ -35,6 +35,8 @@ export function PacingChart({ pacing }: { pacing: SessionPacing[] }) {
     const average = earned / measured;
     const y = (rate: number) => 100 - ((rate - low) / (high - low)) * 100;
     const width = 100 / stretches.length;
+    // At most twelve hour labels fit at the smallest desk width.
+    const labelInterval = Math.ceil(stretches.length / 48) * 3_600_000;
     const active = activeIndex === null ? null : stretches[activeIndex];
     const span = (startMs: number) => `${clock(startMs)}–${clock(startMs + PACING_STRETCH_MS)}`;
     const last = stretches[stretches.length - 1];
@@ -74,12 +76,12 @@ export function PacingChart({ pacing }: { pacing: SessionPacing[] }) {
                 <h2>Net / hour through a session</h2>
                 {active ? (
                     <span>
-                        <strong>{formatSignedSilver(active.rate)}/h</strong> {span(active.startMs)} ·{" "}
-                        {sessions(active.sessionCount)}
+                        <strong style={silverStyle(active.rate)}>{formatSignedSilver(active.rate)}/h</strong>{" "}
+                        {span(active.startMs)} · {sessions(active.sessionCount)}
                     </span>
                 ) : (
                     <span>
-                        Average <strong>{formatSignedSilver(average)}/h</strong>
+                        Average <strong style={silverStyle(average)}>{formatSignedSilver(average)}/h</strong>
                     </span>
                 )}
             </figcaption>
@@ -117,11 +119,13 @@ export function PacingChart({ pacing }: { pacing: SessionPacing[] }) {
             </div>
             <div className={styles.HourAxis} aria-hidden="true">
                 {stretches
-                    .filter((stretch) => stretch.startMs % 3_600_000 === 0)
+                    .filter((stretch) => stretch.startMs % labelInterval === 0)
                     .map((stretch) => (
                         <span
                             key={stretch.startMs}
-                            style={{ left: `${(stretch.startMs / PACING_STRETCH_MS) * width}%` }}
+                            style={{
+                                left: `clamp(0px, ${(stretch.startMs / PACING_STRETCH_MS) * width}% - 2ch, 100% - 5ch)`,
+                            }}
                         >
                             {clock(stretch.startMs)}
                         </span>

@@ -47,5 +47,5 @@ export function formatOverlaySilver(value: number) {
     const precision = 100;
     // Reduce displayed precision without rounding the amount up to the next unit.
     const shortened = Math.trunc(value / (unit / precision)) / precision || 0;
-    return `${overlaySilverFormatter.format(shortened)}${suffix}`;
+    return `${overlaySilverFormatter.format(shortened).replace("-", "−")}${suffix}`;
 }

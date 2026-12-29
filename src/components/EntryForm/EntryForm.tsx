@@ -60,11 +60,13 @@ export function EntryForm({
             : null;
 
     function recordExpense() {
-        setValuation("expense");
-        setCustomName("");
-        setQuantity("1");
-        setUnitPrice("");
-        setFeedback(null);
+        if (!expenseMode) {
+            setValuation("expense");
+            setCustomName("");
+            setQuantity("1");
+            setUnitPrice("");
+            setFeedback(null);
+        }
         nameInput.current?.focus();
     }
 
@@ -112,7 +114,7 @@ export function EntryForm({
                                 chooseDrop(selectedDrop);
                                 setFeedback(null);
                             }
-                            searchInput.current?.focus();
+                            requestAnimationFrame(() => searchInput.current?.focus());
                         }}
                     >
                         Loot
@@ -258,7 +260,11 @@ export function EntryForm({
                             <select
                                 value={valuation}
                                 disabled={editingDisabled}
-                                onChange={(event) => setValuation(event.target.value as Valuation)}
+                                onChange={(event) => {
+                                    const next = event.target.value as Valuation;
+                                    setValuation(next);
+                                    if (next === "expense") nameInput.current?.focus();
+                                }}
                             >
                                 <option value="market">Market (84.5%)</option>
                                 <option value="vendor">Vendor (100%)</option>

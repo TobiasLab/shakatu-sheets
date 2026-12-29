@@ -21,7 +21,7 @@ import type { ConsistencyView, HistoryAnalytics } from "../../domain/analytics";
 import { historyDateBoundary, netPerHour, rankSpots, summarizeHistory } from "../../domain/history";
 import { calculateTotals, type SessionState } from "../../domain/session";
 import { hasRecordedTrend, type SessionTrendData, SPIKE_MIN_UNIT_VALUE } from "../../domain/trend";
-import { formatDuration, formatSilver, formatTimestamp } from "../../format";
+import { formatDuration, formatSilver, formatTimestamp, silverStyle } from "../../format";
 import { buildGarmothUpload, type GarmothUploadPreview, getGarmothUploadNotice } from "../../garmoth";
 import type { DatabaseStatus } from "../../hooks/usePersistedSession";
 import { SessionTrend } from "../LiveSession/SessionTrend";
@@ -108,6 +108,7 @@ export function HistoryView({
     const [garmothSettingsLoaded, setGarmothSettingsLoaded] = useState(false);
     const [trend, setTrend] = useState<({ sessionId: string } & SessionTrendData) | null>(null);
     const reloadButton = useRef<HTMLButtonElement>(null);
+    const spotFilter = useRef<HTMLSelectElement>(null);
     const historySelectButtons = useRef(new Map<string, HTMLButtonElement>());
     const historyDeleteButtons = useRef(new Map<string, HTMLButtonElement>());
     const historyRequestId = useRef(0);
@@ -244,6 +245,7 @@ export function HistoryView({
     const comparisonSpots = rankSpots(history?.spotSummaries ?? []);
     const selected = pageRecords.find((record) => record.session.id === selectedId) ?? pageRecords[0];
     const selectedTotals = selected ? calculateTotals(selected.session.entries, selected.session.elapsedMs) : null;
+    const selectedRate = selected?.session.elapsedMs && selectedTotals ? selectedTotals.netPerHour : null;
     const selectedSessionId = selected?.session.id;
     const selectedTrend = trend !== null && trend.sessionId === selectedSessionId ? trend : null;
     const selectedSamples = selectedTrend?.samples ?? [];
@@ -267,6 +269,7 @@ export function HistoryView({
         setFromDate("");
         setToDate("");
         setGrindSpotFilter("all");
+        spotFilter.current?.focus();
     }
     const hasFilters = Boolean(fromDate || toDate) || grindSpotFilter !== "all" || region !== initialRegion;
     const recentRange =
@@ -506,6 +509,7 @@ export function HistoryView({
                     ))}
                 </fieldset>
                 <select
+                    ref={spotFilter}
                     className={styles.SpotFilter}
                     aria-label="Grind spot"
                     value={grindSpotFilter}
@@ -533,32 +537,38 @@ export function HistoryView({
                     ))}
                 </select>
                 <div className={styles.DateRange}>
-                    <input
-                        type="date"
-                        aria-label="Completed from"
-                        aria-invalid={Boolean(dateError)}
-                        aria-describedby={dateError ? "history-date-error" : undefined}
-                        min="1970-01-01"
-                        value={fromDate}
-                        onChange={(event) => {
-                            resetPage();
-                            setFromDate(event.target.value);
-                        }}
-                    />
+                    <label>
+                        <input
+                            type="date"
+                            aria-label="Completed from"
+                            aria-invalid={Boolean(dateError)}
+                            aria-describedby={dateError ? "history-date-error" : undefined}
+                            min="1970-01-01"
+                            value={fromDate}
+                            onChange={(event) => {
+                                resetPage();
+                                setFromDate(event.target.value);
+                            }}
+                        />
+                        {!fromDate && <span aria-hidden="true">From date</span>}
+                    </label>
                     <span aria-hidden="true">–</span>
-                    <input
-                        type="date"
-                        aria-label="Completed through"
-                        aria-invalid={Boolean(dateError)}
-                        aria-describedby={dateError ? "history-date-error" : undefined}
-                        min="1970-01-01"
-                        id="history-completed-through"
-                        value={toDate}
-                        onChange={(event) => {
-                            resetPage();
-                            setToDate(event.target.value);
-                        }}
-                    />
+                    <label>
+                        <input
+                            type="date"
+                            aria-label="Completed through"
+                            aria-invalid={Boolean(dateError)}
+                            aria-describedby={dateError ? "history-date-error" : undefined}
+                            min="1970-01-01"
+                            id="history-completed-through"
+                            value={toDate}
+                            onChange={(event) => {
+                                resetPage();
+                                setToDate(event.target.value);
+                            }}
+                        />
+                        {!toDate && <span aria-hidden="true">Through date</span>}
+                    </label>
                 </div>
                 <fieldset className="segmented" aria-label="Recent sessions">
                     {([7, 30] as const).map((days) => (
@@ -589,7 +599,7 @@ export function HistoryView({
                             Recorded net · {historyTotals.sessionCount}{" "}
                             {historyTotals.sessionCount === 1 ? "session" : "sessions"}
                         </span>
-                        <strong>{formatSilver(historyTotals.net, true)}</strong>
+                        <strong style={silverStyle(historyTotals.net)}>{formatSilver(historyTotals.net, true)}</strong>
                     </div>
                     <div>
                         <span>Time tracked</span>
@@ -597,7 +607,9 @@ export function HistoryView({
                     </div>
                     <div>
                         <span>Net / hour</span>
-                        <strong>{historyRate === null ? "—" : formatSilver(historyRate, true)}</strong>
+                        <strong style={silverStyle(historyRate)}>
+                            {historyRate === null ? "—" : formatSilver(historyRate, true)}
+                        </strong>
                         {historyTotals.zeroDurationCount > 0 && (
                             <span className={styles.TimedCount}>
                                 {historyTotals.sessionCount - historyTotals.zeroDurationCount} timed sessions
@@ -708,6 +720,7 @@ export function HistoryView({
                         <div className={styles.HistoryList}>
                             {pageRecords.map((record) => {
                                 const totals = calculateTotals(record.session.entries, record.session.elapsedMs);
+                                const rate = record.session.elapsedMs > 0 ? totals.netPerHour : null;
                                 const selectedRecord = record.session.id === selected?.session.id;
                                 return (
                                     <div className={styles.HistoryRow} key={record.session.id}>
@@ -738,12 +751,12 @@ export function HistoryView({
                                                 </small>
                                             </span>
                                             <span className={styles.HistoryValue}>
-                                                <strong>
-                                                    {record.session.elapsedMs > 0
-                                                        ? `${formatSilver(totals.netPerHour, true)}/h`
-                                                        : "—"}
+                                                <strong style={silverStyle(rate)}>
+                                                    {rate === null ? "—" : `${formatSilver(rate, true)}/h`}
                                                 </strong>
-                                                <small>{formatSilver(totals.net, true)} net</small>
+                                                <small style={silverStyle(totals.net)}>
+                                                    {formatSilver(totals.net, true)} net
+                                                </small>
                                             </span>
                                         </SelectionButton>
                                         <button
@@ -802,14 +815,14 @@ export function HistoryView({
                                 </div>
                                 <div>
                                     <span>Session net</span>
-                                    <strong>{formatSilver(selectedTotals.net, true)}</strong>
+                                    <strong style={silverStyle(selectedTotals.net)}>
+                                        {formatSilver(selectedTotals.net, true)}
+                                    </strong>
                                 </div>
                                 <div>
                                     <span>Net / hour</span>
-                                    <strong>
-                                        {selected.session.elapsedMs > 0
-                                            ? formatSilver(selectedTotals.netPerHour, true)
-                                            : "—"}
+                                    <strong style={silverStyle(selectedRate)}>
+                                        {selectedRate === null ? "—" : formatSilver(selectedRate, true)}
                                     </strong>
                                 </div>
                                 {hasRecordedTrend(selectedSamples, selected.session.elapsedMs) && (
@@ -824,7 +837,7 @@ export function HistoryView({
                                     />
                                 )}
                             </div>
-                            <RecordedEntries session={selected.session} />
+                            <RecordedEntries key={selected.session.id} session={selected.session} />
                             <div className={styles.GarmothUpload}>
                                 <div className={styles.UploadHeading}>
                                     <div>

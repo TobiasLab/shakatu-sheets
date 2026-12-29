@@ -2,16 +2,18 @@ const silverFormatter = new Intl.NumberFormat("en");
 const compactSilverFormatter = new Intl.NumberFormat("en", { notation: "compact", maximumFractionDigits: 2 });
 
 export function formatSilver(value: number, compact = false) {
-    if (compact) {
-        return compactSilverFormatter.format(value);
-    }
-    return silverFormatter.format(Math.round(value));
+    const amount = compact ? compactSilverFormatter.format(value) : silverFormatter.format(Math.round(value));
+    return amount === "-0" ? "0" : amount.replace("-", "−");
 }
 
-// Analytics values can be negative; the design language writes negatives with a true minus.
+// Analytics rounds fractional silver before shortening it.
 export function formatSignedSilver(value: number) {
-    // `|| 0` turns a rounded -0 (float residue) into 0, which would otherwise print as "−0".
-    return compactSilverFormatter.format(Math.round(value) || 0).replace("-", "−");
+    return formatSilver(Math.round(value), true);
+}
+
+export function silverStyle(value: number | null) {
+    if (value === null) return { color: "var(--muted)" };
+    if (value < 0) return { color: "var(--negative)" };
 }
 
 const steadySilverFormatter = new Intl.NumberFormat("en", {
@@ -23,9 +25,8 @@ const steadySilverFormatter = new Intl.NumberFormat("en", {
 // A rate shown beside a running timer changes every second. Keeping both decimals holds its width, so the figure and
 // its neighbors do not shift whenever a decimal happens to be zero.
 export function formatSilverRate(value: number) {
-    if (Math.abs(value) >= 1_000) return steadySilverFormatter.format(value);
-    // `|| 0` turns a rounded -0 into 0, which would otherwise print as "-0".
-    return silverFormatter.format(Math.round(value) || 0);
+    if (Math.abs(value) >= 1_000) return steadySilverFormatter.format(value).replace("-", "−");
+    return formatSilver(value);
 }
 
 export function formatDuration(milliseconds: number) {

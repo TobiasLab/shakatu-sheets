@@ -438,6 +438,14 @@ export function LiveLootCapture({ controller }: { controller: ReturnType<typeof 
                                     <div className={styles.PrecisionControls}>
                                         <div className={styles.PositionLabel}>
                                             <strong>Fine-tune position · 1 px</strong>
+                                            <button
+                                                className={`button subtle ${styles.ResetArea}`}
+                                                type="button"
+                                                disabled={savingRegion}
+                                                onClick={resetSelectedRegion}
+                                            >
+                                                Reset {activeRegionKind === "normal" ? "loot stack" : "rare loot"}
+                                            </button>
                                         </div>
                                         <fieldset
                                             className={styles.DirectionPad}
@@ -463,14 +471,6 @@ export function LiveLootCapture({ controller }: { controller: ReturnType<typeof 
                                                 </button>
                                             ))}
                                         </fieldset>
-                                        <button
-                                            className={`button subtle ${styles.ResetArea}`}
-                                            type="button"
-                                            disabled={savingRegion}
-                                            onClick={resetSelectedRegion}
-                                        >
-                                            Reset {activeRegionKind === "normal" ? "loot stack" : "rare loot"}
-                                        </button>
                                     </div>
                                 )}
                                 <details className={styles.LayoutImport}>

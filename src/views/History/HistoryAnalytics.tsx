@@ -12,7 +12,7 @@ import {
     sessionRates,
     todayValues,
 } from "../../domain/analytics";
-import { formatSignedSilver, formatSilver } from "../../format";
+import { formatSignedSilver, formatSilver, silverStyle } from "../../format";
 import { Calendar, type CalendarView } from "./Calendar";
 import { type ClosedSections, Collapsible } from "./Collapsible";
 import { Consistency } from "./Consistency";
@@ -59,6 +59,7 @@ export const HistoryAnalyticsPanel = memo(function HistoryAnalyticsPanel({
     const points = sessionRates(analytics);
     const items = grindSpotId === null ? [] : itemRates(analytics);
     const cost = consumableCost(analytics);
+    const expenseRate = cost.perHour === null ? null : -cost.perHour;
     const recordedRate = (summary.baseRate ?? 0) + (summary.rareRate ?? 0);
     let today: ReturnType<typeof todayValues> = null;
     if (grindSpotId !== null && prices !== null && prices.length > 0) {
@@ -86,11 +87,11 @@ export const HistoryAnalyticsPanel = memo(function HistoryAnalyticsPanel({
             <div className={styles.Readouts}>
                 <div>
                     <span>Base silver / hour</span>
-                    <strong>{silverRate(summary.baseRate)}</strong>
+                    <strong style={silverStyle(summary.baseRate)}>{silverRate(summary.baseRate)}</strong>
                 </div>
                 <div>
                     <span>Rare drops / hour</span>
-                    <strong>{silverRate(summary.rareRate)}</strong>
+                    <strong style={silverStyle(summary.rareRate)}>{silverRate(summary.rareRate)}</strong>
                 </div>
                 <div>
                     <span>Rare share of loot</span>
@@ -98,17 +99,15 @@ export const HistoryAnalyticsPanel = memo(function HistoryAnalyticsPanel({
                 </div>
                 <div>
                     <span>Consumables / hour</span>
-                    <strong data-negative={(cost.perHour ?? 0) > 0 || undefined}>
-                        {cost.perHour === null
-                            ? "—"
-                            : `${cost.perHour > 0 ? "−" : ""}${formatSilver(Math.abs(cost.perHour), true)}/h`}
+                    <strong style={silverStyle(expenseRate)}>
+                        {expenseRate === null ? "—" : `${formatSilver(expenseRate, true)}/h`}
                     </strong>
                     {cost.shareOfLoot !== null && <small>{shareFormatter.format(cost.shareOfLoot)} of loot</small>}
                 </div>
                 {today && (
                     <div>
                         <span>Net / hour at today's prices</span>
-                        <strong>{silverRate(today.netRate)}</strong>
+                        <strong style={silverStyle(today.netRate)}>{silverRate(today.netRate)}</strong>
                         {recordedRate > 0 && (
                             <small>{formatChange(today.netRate / recordedRate - 1)} vs recorded</small>
                         )}

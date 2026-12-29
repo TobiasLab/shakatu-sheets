@@ -50,7 +50,7 @@
     margin-right: auto;
     overflow-wrap: anywhere;
 }
-.Toggle:hover {
+.Toggle:hover:has(input:enabled) {
     color: var(--gold);
 }
 .Toggle img {
@@ -87,7 +87,7 @@
     max-height: 251px;
     overflow-y: auto;
     scrollbar-width: thin;
-    padding: 4px;
+    padding: 4px 6px;
 }
 .Items .Toggle {
     margin: 4px 0;
