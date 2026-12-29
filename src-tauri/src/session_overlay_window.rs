@@ -30,6 +30,10 @@ pub(crate) enum OverlayAdjustment {
     Move,
     Resize,
     NextMonitor,
+    BeginMove,
+    BeginResize,
+    Finish,
+    Cancel,
 }
 
 #[tauri::command]

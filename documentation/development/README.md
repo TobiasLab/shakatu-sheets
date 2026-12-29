@@ -5,6 +5,9 @@ and outstanding validation, see [Windows support](windows.md). Install locked de
 
 Linux builds also require GTK Layer Shell 0.6 or later (`libgtk-layer-shell-dev` on Debian/Ubuntu,
 `gtk-layer-shell-devel` on Fedora, or `gtk-layer-shell` on Arch). The library must be available at runtime too.
+The overlay also needs the Wayland client headers, `wayland-scanner` and the `wayland-protocols` XML files at build
+time. Install `libwayland-dev wayland-protocols` on Debian/Ubuntu, `wayland-devel wayland-protocols-devel` on Fedora,
+or `wayland wayland-protocols` on Arch. The build generates relative-pointer bindings in Cargo's output directory.
 Linux builds require the PipeWire development headers (`libpipewire-0.3-dev` on Debian/Ubuntu or `pipewire-devel` on
 Fedora) and Clang for the Rust PipeWire bindings' generated FFI. The executable links both libraries, so the deb and rpm
 packages in `tauri.conf.json` declare them as runtime dependencies.
@@ -275,9 +278,13 @@ native Wayland operation before testing packaged builds. Linux builds require th
 listed above, and distribution packages must include its runtime library.
 
 Open the pop-out, focus BDO in borderless fullscreen, Alt-Tab away/back, and minimize the main app. Check that the overlay
-remains visible without taking keyboard focus when opened. Drag and release the header to move it; drag and release
-the bottom-right handle to resize. Arrow keys on these handles move/resize, Shift increases the step, and Escape cancels
-a drag. The display button cycles monitors. Hover each header button and check that the whole overlay stays drawn
+remains visible without taking keyboard focus when opened. Drag the header slowly and quickly, pause while holding
+the button, then reverse direction at a screen edge. With relative pointer support, the overlay should follow the
+cursor during the drag and stay put on release. Without relative motion it moves on release. Resize from the bottom
+right and check that the top left stays fixed, including at output edges. Check both handles with arrows and Shift,
+Escape during a drag, and keyboard focus after release or cancellation. On Sway 1.9 a margin change can move
+keyboard focus away, so refocus the handle before testing another arrow key. The display button cycles monitors.
+Hover each header button and check that the whole overlay stays drawn
 (the transparent overlay failed this on WebKitGTK 2.54 with NVIDIA). Check different monitor scales, hiding/reopening,
 timer controls, that Settings shows no opacity control on Linux, and capture regions (the visible overlay must not obscure loot being recognized). Verify compositor shortcuts remain
 usable. Behavior over the game differs between compositors, so note which one you tested.

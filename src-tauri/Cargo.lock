@@ -3564,9 +3564,11 @@ name = "shakatu-sheets"
 version = "0.2.2"
 dependencies = [
  "ashpd",
+ "cc",
  "gtk",
  "gtk-layer-shell",
  "pipewire",
+ "pkg-config",
  "png 0.18.1",
  "quick-xml",
  "reqwest",

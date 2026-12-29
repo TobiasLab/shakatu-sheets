@@ -44,3 +44,7 @@ windows = { version = "=0.61.3", features = [
     "Security_Authorization_AppCapabilityAccess"
 ] }
 windows-future = "=0.2.1"
+
+[target.'cfg(target_os = "linux")'.build-dependencies]
+cc = "1"
+pkg-config = "0.3"

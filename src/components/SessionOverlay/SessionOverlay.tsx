@@ -85,10 +85,10 @@ export function SessionOverlay() {
                 <button
                     type="button"
                     className={styles.DragHandle}
+                    data-dragging={moving}
+                    aria-label={`Move overlay · ${spotName}`}
                     title={`${spotName} · ${
-                        layerShell
-                            ? "Drag and release to move; arrow keys also move the overlay"
-                            : "Drag to move overlay"
+                        layerShell ? "Drag or use arrows to move · Shift for larger steps" : "Drag to move overlay"
                     }`}
                     disabled={layerShell === null}
                     {...(layerShell ? moveHandlers : {})}
@@ -133,7 +133,7 @@ export function SessionOverlay() {
             </header>
             {(moving || resizing) && (
                 <p className={styles.PlacementHint} role="status">
-                    Release to {moving ? "move" : "resize"} · Esc to cancel
+                    {moving ? "Moving" : "Resizing"} · Esc to cancel
                 </p>
             )}
             {error && (
@@ -153,7 +153,7 @@ export function SessionOverlay() {
                     type="button"
                     className={styles.ResizeHandle}
                     aria-label="Resize overlay"
-                    title="Drag and release to resize; arrow keys also resize the overlay"
+                    title="Drag or use arrows to resize · Shift for larger steps"
                     {...resizeHandlers}
                 >
                     ◢
