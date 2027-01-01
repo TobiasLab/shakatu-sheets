@@ -2,6 +2,7 @@ import { type KeyboardEvent, type PointerEvent, useState } from "react";
 import { grindSpotName } from "../../data/grindSpots";
 import { formatSignedSilver, formatTimestamp, silverStyle } from "../../format";
 import styles from "./HistoryAnalytics.module.css";
+import { DateAxis } from "./HistoryDates";
 
 type CumulativePoint = { id: string; grindSpotId: string; finishedAt: number; net: number };
 
@@ -101,6 +102,7 @@ export function CumulativeChart({ points, showSpot }: { points: CumulativePoint[
                 {active && <i className={styles.Crosshair} style={{ left: `${x(active.finishedAt)}%` }} />}
                 <i className={styles.EndDot} style={{ left: `${x(shown.finishedAt)}%`, top: `${y(shown.net)}%` }} />
             </div>
+            <DateAxis first={first} last={last.finishedAt} />
             {/* The arrow-key readout is only visual in the caption, so screen readers hear it here. */}
             <span className="sr-only" aria-live="polite">
                 {active ? `${formatSignedSilver(active.net)} after ${where(active)}` : ""}

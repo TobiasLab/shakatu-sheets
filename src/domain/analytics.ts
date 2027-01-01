@@ -24,7 +24,7 @@ export type AnalyticsItem = {
     sessionCount: number;
     minRate: number;
     maxRate: number;
-    // The part recorded at a market price, which today's prices revalue.
+    // Only the part recorded at a market price is repriced.
     marketQuantity: number;
     marketValue: number;
 };
@@ -270,7 +270,7 @@ export function consumableCost(analytics: HistoryAnalytics) {
 
 export type PriceImport = { itemId: number; basePrice: number; fetchedAt: number };
 
-// Each item's imports in time order, as the database returns them, with its latest price and the change since its first.
+// SQLite returns imports in insertion order, even when the clock moved back between imports.
 export function priceHistory(imports: PriceImport[]) {
     const byItem = new Map<number, PriceImport[]>();
     for (const price of imports) {
@@ -293,31 +293,30 @@ export function priceHistory(imports: PriceImport[]) {
 // Past loot recorded at a market price, valued at its item's latest imported price after tax. Everything else (loot
 // recorded at a vendor price, items with no import) keeps its recorded value, so the total still covers all loot;
 // consumables keep their recorded cost.
-export function todayValues(
+export function repricedValues(
     analytics: HistoryAnalytics,
     marketItemIds: Map<string, number>,
-    latestPrices: Map<number, number>,
+    prices: ReturnType<typeof priceHistory>,
 ) {
     const sessions = timed(analytics.sessions);
     const elapsedMs = sessions.reduce((total, session) => total + session.elapsedMs, 0);
     if (elapsedMs === 0) return null;
     const expenses = recordedExpenses(analytics);
-    // Every item's silver per hour; `pricedItems` counts those valued at a market price rather than as recorded.
     const itemPerHour = new Map<string, number>();
-    let pricedItems = 0;
+    const importedAt = new Map<string, number>();
     let loot = 0;
     for (const item of analytics.items) {
         const itemId = marketItemIds.get(item.name);
-        const price = itemId === undefined ? undefined : latestPrices.get(itemId);
-        const priced = price !== undefined && item.marketQuantity > 0;
-        const value = priced
-            ? item.value - item.marketValue + item.marketQuantity * price * saleMultiplier("market")
-            : item.value;
-        if (priced) pricedItems += 1;
+        const price = itemId === undefined ? undefined : prices.get(itemId)?.latest;
+        let value = item.value;
+        if (price && item.marketQuantity > 0) {
+            value = item.value - item.marketValue + item.marketQuantity * price.basePrice * saleMultiplier("market");
+            importedAt.set(item.name, price.fetchedAt);
+        }
         itemPerHour.set(item.name, (value * HOUR_MS) / elapsedMs);
         loot += value;
     }
-    return { netRate: ((loot - expenses) * HOUR_MS) / elapsedMs, itemPerHour, pricedItems };
+    return { netRate: ((loot - expenses) * HOUR_MS) / elapsedMs, itemPerHour, importedAt };
 }
 
 // Recorded net added up session by session in completion order, as History's recorded net counts it.

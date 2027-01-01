@@ -199,6 +199,8 @@ export function App() {
                         databaseStatus={persistedSession.databaseStatus}
                         onReopen={reopenFinishedSession}
                         onSessionCorrected={persistedSession.onSessionCorrected}
+                        onSessionDeleted={(id) => persistedSession.dispatch({ type: "reset", id })}
+                        pendingFinish={persistedSession.session.status === "finished" && !persistedSession.finishSaved}
                         onOpenSettings={() => openSettings("integrations")}
                         trendView={trendView.value}
                         onTrendViewChange={trendView.update}

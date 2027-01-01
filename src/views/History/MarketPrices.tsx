@@ -1,9 +1,11 @@
 import type { Dispatch, SetStateAction } from "react";
 import { getGrindSpotDrops } from "../../data/grindSpots";
-import { type PriceImport, priceHistory } from "../../domain/analytics";
-import { formatRelativeDay, formatSilver } from "../../format";
+import type { priceHistory } from "../../domain/analytics";
+import type { SessionState } from "../../domain/session";
+import { formatRelativeDay, formatSilver, formatTimestamp } from "../../format";
 import { type ClosedSections, Collapsible } from "./Collapsible";
 import styles from "./HistoryAnalytics.module.css";
+import { historyDateRange } from "./HistoryDates";
 
 const changeFormatter = new Intl.NumberFormat("en", {
     style: "percent",
@@ -20,16 +22,17 @@ export function formatChange(change: number) {
 // its latest price, its change since its first import, and when it was last imported.
 export function MarketPrices({
     grindSpotId,
-    imports,
+    history,
+    region,
     closed,
     onClosedChange,
 }: {
     grindSpotId: string;
-    imports: PriceImport[];
+    history: ReturnType<typeof priceHistory>;
+    region: SessionState["region"];
     closed: ClosedSections;
     onClosedChange: Dispatch<SetStateAction<ClosedSections>>;
 }) {
-    const history = priceHistory(imports);
     const seen = new Set<number>();
     const rows = getGrindSpotDrops(grindSpotId).flatMap((drop) => {
         const itemId = drop.marketItemId;
@@ -50,7 +53,13 @@ export function MarketPrices({
     }
     const x = (fetchedAt: number) => (last > first ? ((fetchedAt - first) / (last - first)) * 100 : 100);
     return (
-        <Collapsible section="market-prices" title="Market prices" closed={closed} onClosedChange={onClosedChange}>
+        <Collapsible
+            section="market-prices"
+            title="Market prices"
+            caption={`${region.toUpperCase()} · ${historyDateRange(first, last)}`}
+            closed={closed}
+            onClosedChange={onClosedChange}
+        >
             <section
                 className={`${styles.ItemScroll} ${styles.PriceTable}`}
                 aria-label="Imported market prices"
@@ -63,7 +72,7 @@ export function MarketPrices({
                             <th scope="col">Item</th>
                             <th scope="col">Over time</th>
                             <th scope="col">Latest</th>
-                            <th scope="col">Change</th>
+                            <th scope="col">Since first</th>
                             <th scope="col">Imports</th>
                             <th scope="col">Updated</th>
                         </tr>
@@ -105,7 +114,9 @@ export function MarketPrices({
                                     <td>{formatSilver(row.latest.basePrice, true)}</td>
                                     <td>{row.change === null ? "—" : formatChange(row.change)}</td>
                                     <td>{row.points.length}</td>
-                                    <td>{formatRelativeDay(row.latest.fetchedAt)}</td>
+                                    <td title={formatTimestamp(row.latest.fetchedAt)}>
+                                        {formatRelativeDay(row.latest.fetchedAt)}
+                                    </td>
                                 </tr>
                             );
                         })}
