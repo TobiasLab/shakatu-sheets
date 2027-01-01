@@ -6,8 +6,16 @@ Shakatu Sheets has three current boundaries:
 - `src/domain/session.ts` contains pure session transitions and calculations.
 - Rust owns SQLite, filesystem access, native capture, and external HTTP requests exposed through explicit Tauri commands.
 
-The frontend sends the complete session snapshot after each meaningful state change. Saves are queued in order. Rust
-validates the snapshot and replaces the session entries in one transaction.
+The frontend stages the latest snapshot per session. Session or status changes trigger an immediate save. Other
+edits use a one-minute autosave and a final flush before close. Saves run in order. Rust validates the snapshot and
+replaces the session entries in one transaction. The desk shows completion only after the exact finished snapshot
+is saved. A consumable correction returned by History is already committed. The desk accepts it as clean to keep
+autosave from writing it back after deletion.
+
+The main window can retry `load_active_session` when startup fails. Rust opens the same database on a blocking
+worker, migrates and reads the active session, then publishes the recovered path if initialization had failed.
+The frontend retries outstanding settings reads. An unused new desk after recovery stays in memory until edited.
+This uses the existing main-window permission. The overlay has no session database commands.
 
 Manual screenshot recognition stays in the frontend. Tesseract.js loads its bundled English model, worker, and WASM core
 from `public/ocr`, while canvas preprocessing and profile icon comparison produce a transient review draft. The draft
@@ -130,22 +138,29 @@ across prices and sources and exclude expenses. The display filter runs after ag
 trash per hour, recognition and the main session list unchanged. Rows show quantities and rates per elapsed hour.
 Custom items without a profile icon display their first two letters. Finishing or resetting a session updates the overlay.
 Start, pause, and resume buttons send requests to the main window, which validates the session ID, timer state,
-and close/load status before dispatching the existing session action. Requests receive an acknowledgement or an error;
-the overlay never owns a second session timer. Finished sessions have no timer controls.
+and whether loading, closing or finish review is in progress before dispatching the existing session action.
+Requests receive an acknowledgement or an error. The main window owns the timer. Finished sessions have no
+timer controls.
 Settings → Appearance edits Pace, Strip and Drops independently. The preview shares the overlay panel and uses
-sample entries for an empty idle session. The main window owns layout persistence. The overlay measures its content
-at the preset width when the item count, layout or readout height changes. A bounded native fit command uses GTK
-size requests for layer-shell and Tauri logical sizing for ordinary windows. Where global coordinates are available,
+sample entries for an empty idle session. The main window owns layout persistence. Both views calculate the
+starting width from the layout and its optional icon count. The overlay measures only real filtered drops at that
+width when their count, layout or readout height changes. Decorative slots fill the grid after fitting. A bounded
+native fit command uses GTK size requests for layer-shell and Tauri logical sizing for ordinary windows.
+Where global coordinates are available,
 ordinary windows move just enough to stay inside the original monitor’s work area. The loot list scrolls once it
 reaches the automatic height limit.
 Manual resizing takes precedence until the layout or its options change.
 
 Settings → Appearance controls opacity from 25–100%, fading the entire overlay through a transparent native window.
-On Linux the overlay window is opaque, and Settings hides the opacity control. With WebKitGTK 2.54 on NVIDIA
-(Hyprland), hovering a button in the transparent overlay left only that button drawn. Forcing full-window repaints
-did not help, but an opaque window did. Setup therefore creates the overlay from its `tauri.conf.json` entry
-(`"create": false`) and overrides only `transparent`. `session_overlay_supports_opacity` reports the same constant, and
-the main window sends full opacity in snapshots when the overlay is opaque, so a stored value has no effect there.
+Linux keeps the webview opaque and hides the opacity control. With WebKitGTK 2.54 on NVIDIA (Hyprland), hovering
+a button in a transparent webview left only that button drawn. Setup therefore creates the window from its
+`tauri.conf.json` entry (`"create": false`) and overrides `transparent`. `session_overlay_supports_opacity`
+reports the same constant. The main window sends full opacity on Linux.
+
+The shared panel supplies the 6px border radius. On X11 displays with window shapes, GTK reapplies a matching
+region on size allocation. On Wayland, GTK uses an RGBA visual when available and clears only the four outer
+corners with Cairo after drawing the opaque child. This works for both ordinary and layer-shell windows. If neither
+mechanism is available, the window remains opaque to its edges.
 The main window loads and saves both appearance preferences in SQLite and previews changes in overlay snapshots. Saves are ordered
 and pending saves are awaited before closing; hiding the overlay or leaving Settings does not interrupt persistence.
 Position and size are not persisted by the app.

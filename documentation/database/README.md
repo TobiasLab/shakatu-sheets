@@ -15,8 +15,10 @@ On Windows the same identifier resolves through the roaming known folder:
 Windows inherits the current user's directory ACLs. For controlled tests only, `SHAKATU_DATA_DIR` can select an absolute
 alternate data directory. Normal launches do not set it. Safe window close flushes the ordered session queue and retries
 the newest failed snapshot; persistent failure keeps the window open. No migration accompanies Windows support.
-If the database cannot be opened or migrated at startup, the window still opens and reports the error instead of
-loading a session. Every other database command returns the same reason.
+Only normal initialization may create the session database. All later opens, including **Try again** after a
+startup error, require the existing file. A failed initialization stays visible until a retry can open, migrate and
+read the original store. Recovery does not write a blank session when there is no unfinished record. The separate
+opt-in learning database retains its own creation rules.
 
 ## Migration 1
 
@@ -124,15 +126,15 @@ Rows cascade with their session. As with migration 5, sessions created before th
   session whose hours were typed in (a Marni import, or loot added before entering hours) has its net only at 0 or at
   its end and is left out; so is a session whose net never changed, which has no samples to tell it apart. Rust
   reduces the samples to those marks, so only a few numbers per session cross IPC.
-- Each analytics item also reports the quantity and value recorded at a market price, so today's prices revalue
-  only that part.
+- Each analytics item reports the quantity and value recorded at a market price. Only that part can be repriced.
 - History analytics read price history separately, only with one built-in spot and one region selected (an unknown
   spot ID would fall back to another spot's items), and a failed price read leaves the rest of the analytics: every market import
   (`session_id` NULL, enhancement level 0) of the market items of the spot and of its recorded loot, which can include
   items a patch has since removed from the spot, in that region, in import order per item, so the last is the price the live session
   uses now even if the clock moved back between imports. Rust
   rejects more than 500 item IDs or IDs outside the positive JavaScript-safe range. Import tables stay small, so no
-  index was added. The latest import of an item is its "today's" price; stored session prices never change.
+  index was added. The repriced summary dates only the imports that match recorded market loot. Stored session
+  prices never change.
 - Recorded net includes all finished sessions. Hourly comparisons exclude both earnings and duration for zero-duration
   sessions, reporting their count separately; positive-duration sessions with no entries still contribute tracked time.
 - Stored entry prices and sale multipliers determine historical value. Region is the recorded session region; the
@@ -166,8 +168,10 @@ Rows cascade with their session. As with migration 5, sessions created before th
   table. The API key is never returned to the frontend after it is saved. On Unix, the application-data directory and
   SQLite files are restricted to the current user.
 - `session_overlay_layouts` stores JSON with the active layout and separate Pace, Strip and Drops options. Each layout
-  stores metric switches, a drop view (off, icons or rows) and hidden item names. The main window supplies defaults
-  with Pace active when the key is absent. At least one metric or the drop list must remain visible.
+  stores metric switches, a drop view (off, icons or rows), hidden item names and an optional `iconsPerRow`
+  integer from 5 to 8. Rust validates it on read and write. Omitting the field selects Auto, including for older
+  layouts. Off and Rows preserve the selection. The main window supplies defaults with Pace active when the key
+  is absent. At least one metric or the drop list must remain visible. No schema migration is required.
 - Overlay opacity uses the `session_overlay_opacity` setting (integer percent, 25–100; default 100). No migration is needed.
   Linux ignores a stored value because its overlay window is opaque.
 - The theme uses the `theme` setting (`light` or `dark`; default dark). Grind-spot favorites and the eight most recent
@@ -198,8 +202,8 @@ creates and migrates it, and loading an existing older file upgrades it. No sess
 self-improvement ignore the learning file and continue using the session database. Returning to a compatible
 learning build restores the saved examples and settings. Migration 2 adds nullable `audit_json` without changing migration 1.
 Existing examples retain their images and labels with no invented audit history. Migration 3 adds nullable `item_name`, `item_width`, `item_height` and `item_png` columns. Older examples remain
-quantity-only. Auto allow is disabled once on this migration because item recovery expands automatic behavior. Earlier
-learning builds supporting versions 1 or 2 cannot open the upgraded learning file.
+quantity-only. This migration turns off **Add matching drops automatically** once because matching now covers
+item names too. Earlier learning builds supporting versions 1 or 2 cannot open the upgraded learning file.
 
 The separate database stores opt-in and auto-allow settings, a confirmation sequence, and at most 200 examples with
 at most 50 per font/UI-scale/source-resolution setup. Each example contains an event UUID, positive safe-integer

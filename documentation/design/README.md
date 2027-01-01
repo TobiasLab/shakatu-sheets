@@ -9,15 +9,17 @@ Dark is the default theme and light is the alternative; a saved preference for t
 dark.
 
 - **Shell.** A 44px top bar holds the Grind desk, History, and Settings tabs, capture status, and save state. Away from
-  the desk, it also shows the running session's spot, time, and silver per hour; clicking it returns to the desk. While
-  captures await review, a warning pill shows their count everywhere and opens the Needs attention queue; the session
-  overlay can show the same count in its header. The top bar replaces the system title bar: dragging it moves the window,
-  double-clicking it toggles maximize, and minimize, maximize, and close buttons sit at its right end.
+  the desk, the session readout returns to the desk and identifies a paused timer. A warning pill opens Needs
+  attention and counts review entries, including one per missed batch. The overlay can show the same count.
+  The bar repeats active capture status when its strip scrolls out of view. Drag empty space to move the window
+  or double-click to toggle maximize. Minimize, maximize and close sit at its right end.
 - **Grind desk.** The grind spot is the heading, with variant prefixes such as `[Dehkia 2]` shown as tags. The readouts
-  show net silver/hour, session net, the trend and session time. Timer controls move below the clock as space narrows.
-  Value breakdown and Enter hours open one at a time. Clicking or moving focus outside closes the panel.
-  Escape closes it and returns focus to its trigger. A paused
-  timer shows a Paused badge and muted time. A Net / Silver/h switch heads the trend and is remembered across the desk
+  show net silver/hour, session net, the trend and session time. The heading groups the spot, region, spot browser
+  and price source with a link to Market. Timer controls move below the clock as space narrows. Value breakdown
+  and Enter hours open one at a time. Clicking or moving focus outside closes the panel. Escape also returns
+  focus to its trigger. Pausing emphasizes Resume timer. Entering hours labels the edited time until tracking resumes.
+  At 1400px and wider, the desk gives the trend up to 510px, adds elapsed labels and shows trash per hour below
+  the rate. A Net / Silver/h switch heads the trend and is remembered across the desk
   and History. Net plots persisted net samples against elapsed time with a hairline chord for the average pace.
   Silver/h plots the session average up to each moment (net so far over time so far), so its end always matches the
   desk's and overlay's silver/hour, with a flat hairline at the current average. The first 15 minutes, or half of a
@@ -37,23 +39,29 @@ dark.
   plot's accessible label lists the marked drops with their values.
 - **Capture.** Loot capture is a one-line status strip. Setup expands it into a connected stepper, the live preview with
   both crop previews beneath, and a narrow control column (area switch, UI scale, position pad, layout import,
-  confirmation, diagnostics). Needs attention sits flush inside the strip. Ignore item focuses the name field.
+  confirmation, diagnostics). Selecting a source or reopening setup scrolls it into view once. New frames and
+  adjustments preserve the scroll position. Needs attention sits inside the strip. Ignore item focuses the name field.
   Escape cancels that edit and returns to Ignore item.
 - **Drops.** Drops default to an inventory of item tiles (quantity, value after market tax, name, quantity/hour)
-  aggregated by item; a tile flashes briefly when its quantity rises or a new item appears. The Ledger view is the
-  editable table; its quantity and price inputs look like plain grouped numbers until focused.
+  aggregated by item. A tile flashes briefly when its quantity rises or a new item appears. The Ledger groups
+  editable digits between edits. Market rows lead with their recorded after-tax contribution and show gross below.
+  Vendor items and expenses have a single signed value. Quantity corrections keep drops added while typing.
+  Remove opens an inline confirmation with the quantity and change in net. Keep item has initial focus. Escape
+  cancels. A merged drop requires another review before removal.
 - **Dialogs.** Add loot or expense switches between a dense loot catalog with a price column and an expense form, and
   previews the entry's value before adding. Reopening focuses loot search or the expense name. Selecting Expense
   again preserves the current draft. Browse all spots is one dense list with variants grouped beside their base
   spot, arrow-key navigation, and the player's recorded silver/hour, session count, and last session per spot in the
-  current region, optionally sorted by that rate.
-- **History.** Filters sit in an always-visible bar: region switch (All, EU, NA), grind spot, completion date range,
-  7/30-day shortcuts, and Clear filters. Totals use the desk's readout style. Grind-spot comparisons are an open table with a bar
-  proportional to each spot's rate. The session list sits beside a single receipt panel for the selected session. The
-  receipt starts at the first item when the selection changes. Its trend uses the desk's switch and readout and
+  current region. In earnings order, one divider separates unplayed spots from recorded spots, including untimed ones.
+- **History.** Filter by region, grind spot and completion date range, including 7/30-day shortcuts. A compact
+  summary in Analytics links back to the filters when they scroll out of view. Comparisons start open for up to five spots.
+  The comparison summary shows the highest timed rate, including a loss, and its timed session count.
+  A deliberate expansion or collapse lasts across tabs and filters for this visit. The session list sits beside a
+  read-only receipt. Selecting a different session returns the receipt to the top. Its trend uses the desk's switch and
   moves below the figures when space is tight. Sessions without recorded net samples show no trend.
 - **Settings.** A sticky section index sits beside open sections. Each section has a label column and a form column.
-  Appearance includes the [session overlay](#session-overlay) editor and preview.
+  The index marks the current section and moves keyboard focus to each destination. Appearance includes the
+  [session overlay](#session-overlay) editor and preview. Capture explains when a font change takes effect.
   Items holds the ignored items and the items added at every grind spot (name and unit price).
 
 ## Session overlay
@@ -90,11 +98,26 @@ preview and in an open pop-out. The app remembers the active layout and each lay
 items across restarts. **Sample preview** uses example drops when the session is idle with no time or entries.
 **Live preview** uses the current session. The preview is read-only.
 
+**Icons per row** appears when **Icons** is selected. Each layout remembers its own choice even while Off or Rows
+is selected. Auto uses the layout’s starting width.
+
+| Icons per row | Window width | Space between tiles |
+| --- | ---: | ---: |
+| 5 | 320px | 13.5px |
+| 6 | 344px | 6px |
+| 7 | 398px | 6px |
+| 8 | 452px | 6px |
+
+The outer edges always measure 13px, including the border. A new grid starts with one row. A manual resize fills
+every complete row with slots, including unused positions. Hiding and reopening retains that size for the current
+run. Changing layout or display options restores automatic sizing. A full grid scrolls internally. In Rows, the
+Item heading shows the filtered item count when the list overflows.
+
 <img src="../screenshots/overlay-settings.png" width="760" alt="Light theme editor with Pace selected, six switches, Off, Icons and Rows choices, and a live preview">
 
-Choose **Icons** or **Rows** to enable **Choose items**. Done and Escape both return focus to Choose items.
-All items start visible. Hiding a name affects that layout
-across grind spots. Recognition, the Grind desk, earnings and trash per hour still include the hidden items.
+Choose **Icons** or **Rows** to enable **Choose items**. Search narrows the rows without changing the count
+selected for the layout. A separate count covers collected drops. Done and Escape return focus to Choose items.
+All items start visible. Hiding a name affects that layout across grind spots. Recognition, the Grind desk, earnings and trash per hour still include the hidden items.
 The chooser keeps at least one item selected. Use **Off** to hide the entire list. At least one metric or the
 drop list must remain visible.
 
@@ -117,7 +140,14 @@ Retry and keeps them unchanged until they load. Ledger filters only affect the d
 
 Market, vendor, and expense values remain distinct. Market requests are explicit, prices are editable, and missing
 prices are not guessed. If the selected region has no saved prices, the other region's saved snapshot is identified as
-a fallback. Entries retain their recorded prices when market snapshots change.
+a fallback. Market shows the source, time, coverage, missing items and items that require manual pricing. Manual
+entry keeps typed or cleared prices through refresh. Entries retain their recorded prices when market snapshots change.
+
+If the session cannot be read at startup, **Try again** reopens the existing database. Technical details remain
+available. A failed save after loading leaves the work visible with **Retry save**. Only a confirmed finish shows
+the receipt, region, loot and expense counts, **View history** and **New session**. Inventory and Ledger remain
+available for inspection. If the user deletes the displayed receipt in History, the desk and overlay return to a
+fresh session at the same spot and region. Deleting another record leaves the desk unchanged.
 
 Net silver/hour uses elapsed session time, excluding pauses. Manual hours override tracked time when supplied.
 Rates without elapsed time display an unavailable value. Timer ticks and local filters do not mutate saved snapshots.
@@ -125,23 +155,29 @@ Rates without elapsed time display an unavailable value. Timer ticks and local f
 ## Recognition and capture review
 
 Screenshot import accepts cropped English Marni loot tracker images at 80%, 100%, or 120% BDO UI scale. Processing is
-local and produces an editable draft with low-confidence suggestions marked for review. Confirmation requires complete
-rows, an empty idle session, and a saved price for every imported item; missing prices name the items instead of
-importing them at zero. Enhanced items have no market price, so their rows are set to Ignore item and added manually. Screenshots and draft thumbnails are not persisted.
+local. Import is available for an empty idle session. An existing draft or result remains accessible if that
+changes. Counts and confirmation stay visible while the rows scroll. Ignored rows and missing or invalid quantities
+are skipped. Valid low-confidence amounts count toward the import with a warning. Unknown items and missing prices
+block confirmation and are named. Correct or ignore these rows before importing. Confirmation requires a positive
+duration and at least one included item. Screenshots and draft thumbnails are never persisted.
 
 Live capture is explicit and can run before or while the timer is paused. Navigation and minimization preserve
 recognition; previews run only when setup is visible. Recognized events enter the ledger. Unresolved captures support
 manual correction, OCR suggestions that require confirmation, and dismissal without changing existing ledger entries.
-Finishing drains pending OCR and offers a choice to review unresolved drops or finish without them. Review time is
-excluded from session duration. Review images are discarded when dismissed, when the session finishes, or when the app
-closes; opted-in learning examples remain in their separate local database.
+Fields that need checking are marked beside the crop. A missed batch without a crop opens a separate clean
+manual entry form. Adding one item leaves the batch available for further entries or dismissal.
+Finishing pauses the timer before draining pending OCR. **Review entries** returns to the queue. Users can also
+keep the session open or finish without the excluded entries. The pop-out cannot resume the timer during review.
+Review images are discarded on dismissal, session completion or app close. Opted-in learning examples remain in
+their separate local database.
 
 See [live loot architecture](../architecture/live-loot.md) for capture profiles, OCR policy, diagnostics, and limits.
 
 ## Self-learning
 
-Settings → Self-improvement provides **Learn from my corrections** and **Auto allow**, both off by default. With learning
-enabled, successful manual corrections in Needs attention teach normal-loot item names and whole quantities separately.
+Settings → Self-improvement offers **Learn from my corrections** and **Add matching drops automatically**.
+Both start off. With learning enabled, successful manual corrections in Needs attention teach normal-loot item
+names and whole quantities separately.
 Learning Black Stone ×6 can help recognize Black Stone ×9, but learning a quantity of 16 does not teach every number
 containing 6. Rare banners, dismissals, failed insertions, and automatic results do not teach the reader.
 
@@ -149,8 +185,9 @@ Learned suggestions prefill untouched item and quantity fields and tag them Sugg
 confirm with **Add to session**; prefilling alone never inserts loot. Drafts survive switching between captures, and
 later suggestions never replace manual edits. Suggested items must belong to the current session's item dictionary.
 
-**Auto allow** separately enables recovery after ordinary OCR remains unresolved. It requires eligible learned examples,
-agreement across at least three frames, and no conflicting item or quantity evidence. Accepted OCR is never overridden;
+**Add matching drops automatically** enables recovery when ordinary OCR leaves a drop unresolved. Each label
+shows how many examples remain to reach four. Recovery also requires agreement across at least three frames
+and no conflicting item or quantity evidence. Accepted OCR is never overridden and
 uncertain captures remain available for manual review. Eligibility checks do not guarantee real-game accuracy.
 
 **Saved examples** lets users inspect confirmed labels, small text images, and recognition details, and delete
@@ -179,22 +216,22 @@ filters; the overview and comparisons stay above both. Analytics split net/hour 
 drops, after consumables) and rare drops, so the two add up to the overview's net/hour, and show rare drops' share of
 loot value and consumables per hour (loot minus net over the timed sessions, rounded to whole silver, in the expense color with a true minus,
 with their share of loot beneath). With one spot and one region selected and at least one looted item that has an
-imported market price, a further readout shows net per hour at today's prices: loot recorded at a market price valued
-at its item's latest import after tax, everything else (including loot recorded at a vendor price) at its recorded
-value, consumables at their recorded cost, with its change
-against the recorded rate beneath; the item table gains a Today / hour column on the same basis. Market prices,
+imported market price, a further readout shows net per hour at the region's saved prices. Only matching market loot
+is repriced after tax, using the last import in stored order. Vendor items, unmatched prices and expenses retain
+their recorded values. The readout gives the date or date range of the matching prices and the change from the
+recorded rate. Items per hour shows **Recorded / h** and **Repriced / h** on the same basis. Market prices,
 after the item table, lists the spot's market items with at least one import in that region, highest latest price
 first: a price line per item on a time axis all rows share (each row scaled to its own prices, its latest import
 marked), the latest price, the change since the first import, the number of imports, and when it was last
 imported. Rare items are those whose average after-tax unit value across the filtered sessions with tracked time is at
 least 100M, the trend's spike threshold. A dot chart plots each timed session's net/hour at its completion time against a hairline at
-the pooled average, with the same pointer and arrow-key readout as the trend. Recorded net over time follows: the
-filtered sessions' net added up in completion order (zero-duration sessions included, as in the overview's recorded
-net) as one line over a 10% wash, its latest point marked, with the same readout naming each session's running total,
-spot and completion time. Net / hour per session then shows,
-per spot (every spot when none is selected), the spread of its timed sessions' net per hour: a box plot on a scale
-shared by all rows, from the lowest to the highest session (lowest–highest whisker, middle half as a box, median as a
-tick), with the median, middle half, lowest–highest and session count beside it. Quartiles interpolate between the
+the pooled average, with the same pointer and arrow-key readout as the trend. The plot labels completion dates
+and the observed rate range, collapsing identical endpoints. Recorded net over time adds up the filtered sessions
+in completion order, including zero-duration sessions. The line marks the latest point over a 10% wash. The
+readout names each session's running total, spot and completion time. Net / hour per session shows the spread
+of timed rates for each spot on a shared scale. Each box spans the middle half of the rates, with a tick at the
+median and whiskers at the lowest and highest sessions. The same values and session count appear beside the plot.
+Quartiles interpolate between the
 sorted rates (QUARTILE.INC); spots with the higher median come first, and fewer than five timed sessions get a "Few
 sessions" tag. A Total / Base switch in its title leaves rare drops out of each session's rate; the choice survives
 reloads and filter changes for the visit. Analytics write negative values with a true minus. Items per hour, Market prices, Rare drops and Rare drop log are disclosures (native `<details>`)
@@ -238,13 +275,19 @@ deletion requires confirmation.
 ## Consumable presets and uploads
 
 Presets store explicit session quantities and prices by region. They never scale silently with duration. Saving a preset
-does not apply it; applying replaces tagged consumables while preserving ordinary expenses and loot.
+leaves the current session unchanged. The editor retains separate drafts when switching region or preset. Revert
+changes restores one saved preset. First application is immediate. When tagged expenses exist, review the change
+to net before replacing them. Ordinary expenses and loot stay intact.
 
 Garmoth upload review shows the stored session and lets users draft consumable expenses. Cancel discards the draft;
 confirmation saves expenses and uploads. Saved expenses remain if HTTP fails. Successful uploads can add missing
 consumables but cannot replace existing ones. A repeat upload requires confirmation and creates another remote session.
-Unknown outcomes block retries. Items outside the destination spot's export table are listed as omitted; local entries
-and full session totals are retained.
+Unknown outcomes block retries. The destination character and region, omitted drops and any local expense save
+stay beside Upload. Items outside the destination spot's export table stay in local entries and contribute to the
+uploaded totals. Apply or cancel a pending preset replacement before uploading.
+
+Settings shows the configured character and provides separate actions to change it, manage Gear Planner IDs and
+replace the key. A failed settings read offers Retry settings and withholds key entry until the stored state is known.
 
 The review puts the preset list and drop buffs first and keeps the read-only ledger in a closed disclosure, so a short
 preset list and the buffs fit a 1440×900 window without scrolling; the upload options sit in the footer. Drop buffs

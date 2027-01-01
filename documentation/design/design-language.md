@@ -111,15 +111,16 @@ Two themes, dark (default) and light, share the same token names. Every new toke
   The top bar is also the window title bar: the main window has no system decorations, the bar's empty space drags the
   window, and 44px minimize, maximize/restore, and close buttons sit flush right. Close turns `--danger` on hover. The
   page itself never scrolls; the workspace scrolls beneath the bar so its scrollbar stays out of the title bar. To keep
-  the bar from overlapping, it drops detail as the window narrows: at 1160px and below the app mark, the pending-review
-  text (the count stays), and the running session's spot name; at 900px and below the save state (storage errors still
-  show in the banner under the bar); at 760px and below the capture status.
+  the bar from overlapping, hide the mark and spot name at 1160px, shorten the review pill to its count at 925px,
+  hide save state at 900px and hide capture status at 760px. Between 901px and 1040px the save state takes the
+  capture label’s place while saving. Storage errors remain visible in a banner below the bar.
 - **Workspace:** content maxes out at 1440px with 32px side padding (16px below 900px). Pages must not scroll
   horizontally at any width down to 640px; wide tables scroll inside their own region.
 - **Grind desk, top to bottom:** spot heading, readout row (silver/hour, net, session trend, time with timer
   controls), capture strip, drops. The readout, strip, and first row of drops must fit a 1440×900 window, and the layout
   must stay usable at half of a 1920px screen. Below 1280px, stack the actions under the time. Below 900px,
-  put the trend beneath the two silver figures. Omit that row when there is no trend.
+  put the trend beneath the two silver figures. Omit that row when there is no trend. Starting at 1400px, allow
+  up to 510px for the desk plot, with elapsed endpoints below it and trash per hour below the gold rate.
 - **History:** title with the Sessions / Analytics switch, filter bar, overview figures, comparison table, then the
   session list beside one receipt panel, or the analytics readouts, session dot chart, cumulative net line, per-spot
   spread table (a box
@@ -127,11 +128,13 @@ Two themes, dark (default) and light, share the same token names. Every new toke
   steps, Time / Net switch), quarter-hour pacing bars, item table,
   market price table (a price line per row on a shared time axis), rare drop table
   (with a tick strip per item, drawn like the comparison bars), and rare drop log.
-  Give the receipt's trend its own row when the figures leave less than 292px for the chart.
+  Give the receipt's trend its own row when the figures leave less than 292px for the chart. Start comparisons
+  collapsed above five spots. Keep filter scope and a route back to filters in view when scrolling.
 - **Settings** has a sticky section index beside open sections. Each section has a label column up to 200px wide.
   Most forms use up to 570px of the remaining space. The consumable preset table and overlay editor can use the
   full form column. The table spans the section when space beside the index is tight (about 1000–1110px).
-  The overlay editor spans the section at window widths of 1240px or less.
+  The overlay editor spans the section at window widths of 1240px or less. Mark the current section with
+  `aria-current="location"` and a gold edge. At 1000px and below, use a horizontal index with a gold underline.
 - **Capture setup:** inside the strip only image frames are bordered (the live preview and the two crop previews);
   the controls sit directly on the strip. The strip's buttons stay beside its title and wrap below it only when they
   do not fit.
@@ -151,14 +154,15 @@ Reuse these before creating anything new. Class names refer to global classes in
   related views or values (Inventory/Ledger, Loot/Expense, EU/NA). Not for navigation between pages.
 - **Readout metric:** label above value, no box. Use gold for the primary rate, `--negative` for losses and
   `--muted` for unavailable rates. See `SessionSummary.tsx`.
-- **Inventory tile:** icon, quantity, value after tax, name, rate. One bordered tile per item, in an
-  auto-fill grid of at least 236px.
+- **Inventory tile:** icon, quantity, value after tax, name, rate. Give each item one bordered tile in a
+  grid with a minimum tile width of 232px. Keep five columns at 1280px. Truncate names on one line with the full name
+  on hover. Right-align the hourly quantity and keep After tax beside the Inventory/Ledger switch.
 - **Tables:** open tables with an 11px `--muted` header, `--row-line` dividers, no zebra striping, numbers right-aligned.
   Row actions (remove, delete) appear on hover or focus. A header's text ends where its column's values end, also in
   editable columns, whose values sit inside an input's padding.
 - **Editable values:** inputs in tables look like plain text until hovered or focused (the ledger and the consumable
-  preset table); the ledger also shows grouped digits when not focused (see `LootLedger.tsx`).
-- **Action placement:** an action sits beside what it acts on (Retry OCR next to the saved capture, Add to session
+  preset table). Group prices between edits and show the exact digits while editing.
+- **Action placement:** an action sits beside what it acts on (Read again next to the saved capture, Add to session
   after the fields). Do not push it to the far edge of a wide pane.
 - **Dialogs:** native `<dialog>` with the `Surface` class and `DialogHeader` (title, "Close Esc"). Widths: 900px for
   workspaces (entry, upload), 720px for browsers (spots), 540–560px for choices and confirmations. The body scrolls; the
@@ -178,7 +182,7 @@ Reuse these before creating anything new. Class names refer to global classes in
   (`2,410,000`) where the exact value matters (unit prices, editing). Rates end in `/h`.
 - A number that changes every second keeps a fixed number of decimals so its width never changes between ticks:
   silver per hour beside a running timer uses `formatSilverRate` (`893.70M`, not `893.7M`), and quantity per hour
-  always shows two decimals. The overlay keeps its own formatter.
+  in the ledger always shows two decimals. Use the same compact silver rounding on the desk and overlay.
 - The primary metric's missing value is a muted `—`, never gold.
 - Durations use `formatDuration` (`01:37:13`). Relative dates use `formatRelativeDay` ("yesterday", "3 days ago").
 - Expenses and negative values use a true minus (`−`) and `--negative`.
@@ -217,10 +221,13 @@ apply only to the overlay and its preview.
 
 - Use 11px secondary labels. Give silver per hour the gold accent. In Pace, scale the rate from 22–30px and the
   timer from 16–21px with the panel width. Strip and Drops use a 20px rate and 16px timer.
+- Use the shared 6px panel radius in the preview and the pop-out. Check the actual desktop behind all four
+  corners and keep the grip clear of the lower-right badge.
 - Keep icon tiles at 48×48px with a 46px image. Place the bold 11px quantity on a dark badge over the lower right
   of the image. Abbreviate counts from 100,000 upward. Keep the exact count in the tooltip and accessible name.
 - Use 24px icons in Rows and in the item chooser. In Rows, truncate long names with an ellipsis and right-align
-  quantities and hourly rates. For both Icons and Rows, use the first two letters of the name if artwork is missing.
+  quantities and hourly rates. When Rows overflows, add the filtered count beside Item. Both Icons and Rows use
+  the first two letters of the name if artwork is missing.
 - Show up to one decimal for item and trash rates below 10 and whole numbers from 10 upward. Shorten silver amounts
   to at most two decimal places and keep the full amount in the tooltip and accessible name.
 
@@ -245,14 +252,20 @@ spot sits above the readouts.
 The minimum window size is 320×64 logical pixels. Fit the height to the content up to 480px. During automatic
 sizing, allow up to 180px for icons or 190px for rows, then scroll the list independently. Refit when readouts
 wrap or the visible item count changes. A manual resize takes priority until the layout or its options change.
-Hiding and reopening the window preserves placement within the same app run.
+Hiding and reopening the window preserves placement and manual size within the same app run.
+
+Icons start with one complete row. Use the actual available height to draw all complete rows after resizing.
+Empty backgrounds have no pointer or keyboard targets, accessible names, tooltips or badges. Keep overflow
+keyboard-scrollable. Measure 13px from each outer edge to the nearest tile, including the border. Use the edge
+space for the scrollbar. Distribute spare width between tiles, starting with a 6px minimum gap. Seven icons
+occupy 398px including both edges. See [the width choices](README.md#customization).
 
 At panel widths of 340px or less, tighten gaps and numeric columns while keeping icon tiles full size.
 Keep the default Strip usable at 320×64. In its compact layout, place the timer button above the time and
 the optional display button under the drag handle. Keep the resize grip clear of Close. In Rows, reserve
 the same scrollbar gutter for the headings and list.
 In Pace windows up to 196px tall with secondary metrics and visible icons, reduce vertical spacing and use a
-22px rate. In Settings, stack the preview above the switches when the editor itself is 625px wide or narrower.
+22px rate. In Settings, stack the preview above the switches when the editor itself is 696px wide or narrower.
 
 ## Reviewing a UI change
 

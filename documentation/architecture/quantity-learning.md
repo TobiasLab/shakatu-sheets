@@ -8,9 +8,10 @@ not generalize a confirmed `16` into all numbers containing `6`. Rare banners, a
 training and cross-device sharing are outside this implementation.
 
 Settings and examples live in a separate `quantity-learning.sqlite3`. Self-improvement adds no session migrations. Learning migration 3 adds nullable item labels/images to existing examples. Older examples remain quantity-only;
-item identities are never inferred from old OCR guesses. This migration turns Auto allow off once because automatic item
-recovery expands its scope. Users may enable it again in Settings. Builds predating self-improvement ignore the learning
-file; earlier learning builds supporting schema versions 1 or 2 cannot open the upgraded file.
+item identities are never inferred from old OCR guesses. The migration turns off automatic matching once because it
+now covers items as well as quantities. Users can enable **Add matching drops automatically** in Settings. Builds
+predating self-improvement ignore the learning file. Earlier learning builds supporting schema versions 1 or 2
+cannot open the upgraded file.
 
 ## Corrections and inspection
 

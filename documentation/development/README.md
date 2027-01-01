@@ -132,16 +132,19 @@ node scripts/smoke-loot-review.mjs
 ```
 
 The learning and review smokes start their own Vite servers and need only the Chromium instance. The learning smoke uses synthetic crops and a persistence adapter to check opt-in, suggestions, corrections, failure
-retries, auto-allow controls, deletion, and reset. For synthetic matching overhead, run
+retries, automatic matching controls, deletion, and reset. For synthetic matching overhead, run
 `npx vite-node --script scripts/benchmark-loot-learning.mjs`; see [self-improvement](../architecture/quantity-learning.md)
 for acceptance rules and storage compatibility. The review smoke renders the real loot review and finish dialog with
-synthetic captures and checks keyboard selection, corrections, OCR retries, dismissal, focus return, and 1280/640/320px
-layouts in both themes; it saves screenshots only when `UI_SMOKE_OUTPUT` is set.
+synthetic captures and checks keyboard selection, corrections, missed-batch entry, draft isolation, OCR retries,
+dismissal, focus return and 1280/640/320px layouts in both themes. It saves screenshots only when `UI_SMOKE_OUTPUT`
+is set.
 
-The test opens and closes its own tab, uses real browser pointer and keyboard events, and verifies navigation/minimization/
-preview and finish behavior, sidebar collapse/expansion and capture navigation, timer persistence isolation, dialog focus and
-Escape dismissal, manual loot and expense entry,
-submission feedback, shared field labels, Settings load retry and local key feedback, preset loading/retry, History empty states and date validation, History analytics figures, chart readouts, cumulative net, day-by-day calendar (in UTC), per-spot spread, quarter-hour pacing, market prices, consumables and rare drop gaps, expense price isolation, new-session draft/filter reset, ledger edits and filters, history filtering, both themes (light and dark), and 960/700/640px layouts. Blank-price and
+The UI smoke test opens and closes its own tab and uses real browser pointer and keyboard events. It checks
+navigation, minimization, preview and finish behavior, the title bar, capture, timer persistence, dialog focus,
+Escape dismissal, manual loot and expense entry, submission feedback, shared field labels, startup recovery,
+failed saves and retries, local key feedback, preset drafts and replacement, and simulated uploads. History checks include empty states, filters, dates, stale responses,
+analytics figures, chart readouts, cumulative net, the calendar (in UTC), per-spot spread, quarter-hour pacing,
+market prices, consumables and rare drop gaps. Both themes and 960/700/640px layouts are covered. Blank-price and
 Escape regressions verify that rejected/cancelled edits preserve persisted values. Screenshots include capture setup and
 compact entry, history, and settings views. Screenshots go to the OS temporary directory under `shakatu-ui`; set `UI_SMOKE_OUTPUT` to
 choose another directory. `UI_SMOKE_URL` overrides the default Vite URL. `UI_SCREENSHOT_ONLY=1` skips the assertions and
@@ -251,15 +254,22 @@ and full session totals are retained, including in the total and hourly income s
 ### Desktop and overlay UI review
 
 The installed desktop smoke needs a graphical session, `tauri-driver`, and the platform webview driver. A built binary
-alone is insufficient. Its persistence check allows the real one-minute autosave interval before verifying SQLite.
-A headless environment without those tools cannot establish native Linux or Windows UI correctness.
+alone is insufficient. Set `DESKTOP_SMOKE_BINARY` to the executable and run `npm run test:desktop`. The test
+uses an isolated profile, connects to the Tauri proxy on port 4444 and leaves 4445 for the native driver. Its
+persistence check allows the real one-minute autosave interval before verifying SQLite.
 
 `node scripts/smoke-session-overlay.mjs` runs the actual overlay and Settings components with synthetic native events.
 It checks visibility, timer controls, snapshot publication, opacity, layout changes, fitting, preview, item filtering
-and save retries. Item assertions are scoped to the overlay so the Settings preview cannot affect counts. This browser harness does not replace native drag, DPI,
-always-on-top, or game-capture verification. The harness prints snapshot and formatting counts for 0, 30, and 300 items.
+and save retries. It counts real items separately from empty slots and checks both 13px outer edges, width
+thresholds and scrolling. Item assertions exclude the Settings preview. The harness prints snapshot and
+formatting counts for 0, 30 and 300 items. Check native dragging, scaling and always-on-top behavior separately.
 `BASELINE=1` skips the performance and later behavior assertions, and `SESSION_PERF_ROOT=/path/to/checkout` serves
 another checkout's sources, so an older build can be measured with the same harness.
+
+Check the pop-out against a contrasting desktop on X11, ordinary Wayland, layer-shell and Windows. All four
+corners should reveal the desktop after resizing, changing display scale and reopening. Check each layout and
+hover each control for redraw errors. In Pace verify 12 empty slots at 344×264. At 398×376 verify 28 slots,
+then add a 29th distinct item. Check keyboard scrolling and both 13px edges with classic scrollbars enabled.
 
 #### Native Wayland session overlay
 
