@@ -77,7 +77,6 @@ describe("bundled grind spots", () => {
                     valuation: "market",
                     unitPrice: null,
                     marketItemId: 821422,
-                    garmothUnlisted: true,
                 },
             ]);
             expect(existsSync(`public/items/garmoth/${itemId}.webp`)).toBe(true);

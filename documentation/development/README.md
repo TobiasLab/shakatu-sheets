@@ -218,9 +218,9 @@ The Echo is bound and has no market price of its own; its `marketItemId` is Twil
 accessories it opens into. Opening one shows that accessory as loot, which those spots no longer track; at Aphrodon
 Temple, which still drops the Earring, an Earring from an Echo opened during capture is counted again.
 
-Items whose keys Garmoth's metadata lacks, such as the Echoes and the two new junk items, are marked `garmothUnlisted`,
-which keeps them out of the upload mapping. A refresh clears the mark on imported spots; remove it from `twilightEcho`
-once Garmoth lists the Echoes.
+Garmoth lists all three Echo tiers across spots 214–218. Upload each Echo with its own `garmothKey` and use the
+Earring only for pricing. Preserve this pricing override when refreshing imported spots. Drops marked
+`garmothUnlisted` stay out of the upload mapping.
 
 Loot that no spot drops any more goes in `retiredDrops` in `src/data/grindSpots.ts`, which keeps its icon and today's
 price in older sessions and keeps recognition from reading it as a similar current drop. Prices are fetched only for

@@ -3454,8 +3454,7 @@
                 "garmothKey": "890108_0",
                 "valuation": "market",
                 "unitPrice": null,
-                "marketItemId": 821422,
-                "garmothUnlisted": true
+                "marketItemId": 821422
             },
             {
                 "name": "Silent Crystal of Origin",
@@ -6680,8 +6679,7 @@
                 "garmothKey": "890108_0",
                 "valuation": "market",
                 "unitPrice": null,
-                "marketItemId": 821422,
-                "garmothUnlisted": true
+                "marketItemId": 821422
             },
             {
                 "name": "Broken Vestige of Voidreach",
@@ -11693,8 +11691,7 @@
                 "garmothKey": "890108_0",
                 "valuation": "market",
                 "unitPrice": null,
-                "marketItemId": 821422,
-                "garmothUnlisted": true
+                "marketItemId": 821422
             },
             {
                 "name": "Broken Vestige of Everlight",
