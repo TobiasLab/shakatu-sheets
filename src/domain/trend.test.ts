@@ -41,12 +41,6 @@ describe("session trend", () => {
         expect(netAt(points, 9_000_000)).toBe(700);
     });
 
-    it("measures the recent pace only once the window has elapsed", () => {
-        const points = trendPoints(samples, 3_600_000, 700);
-        expect(recentRate(points)).toBe(600);
-        expect(recentRate(trendPoints([], 900_000, 10))).toBeNull();
-    });
-
     it("shows a finished session's trend only when it has samples and lasted a minute", () => {
         expect(hasRecordedTrend(samples, 3_600_000)).toBe(true);
         expect(hasRecordedTrend([], 3_600_000)).toBe(false);

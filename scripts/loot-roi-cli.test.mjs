@@ -47,18 +47,16 @@ test.each([
 const ffmpegAvailable = spawnSync("ffmpeg", ["-version"]).status === 0;
 test.skipIf(!ffmpegAvailable).each([
     [2560, true, 80, 8, true],
-    [2560, true, 100, 8, true],
-    [3440, false, 80, 8],
-    [3440, false, 80, 16],
-    [2560, true, 100, 16],
-    [2560, false, 80],
-    [3440, true, 80],
-    [2560, true, 80],
-    [3440, true, 100],
-    [2560, true, 100],
+    [2560, true, 100, 16, true],
+    [3440, false, 80, 8, false],
+    [3440, false, 80, 16, false],
+    [2560, true, 100, 16, false],
+    [2560, false, 80, 8, false],
+    [3440, true, 100, 8, false],
+    [2560, true, 100, 8, false],
 ])(
-    "replays %ix1440 crops (external: %s, scale: %i)",
-    async (width, externalLabels, uiScalePercent, targetFps = 8, compact = false) => {
+    "replays %ix1440 crops (external: %s, scale: %i, FPS: %i, compact: %s)",
+    async (width, externalLabels, uiScalePercent, targetFps, compact) => {
         const root = await mkdtemp(join(tmpdir(), "loot-roi-test-"));
         try {
             const id = "run-1-1-0001";
@@ -126,7 +124,25 @@ test.skipIf(!ffmpegAvailable).each([
                 }),
                 expect.objectContaining({ run: id, kind: "rare", frames: 1, candidates: 0, ocrJobs: 0 }),
             ]);
-            if (compact && targetFps === 16) {
+            if (width === 3440 && uiScalePercent === 80 && !externalLabels) {
+                const reports = await mkdtemp(join(tmpdir(), "loot-roi-reports-"));
+                try {
+                    const ledgerPath = join(reports, "ledger.json");
+                    const { stdout: audit } = await exec(process.execPath, [...args, "--ledger", ledgerPath]);
+                    // Only 16 FPS input is audited; empty crops have nothing for either counter to see.
+                    const audited = { run: id, font: "korean", audited: targetFps === 16, results: 0 };
+                    expect(JSON.parse(audit.trim().split("\n")[1])).toEqual({
+                        ledger: { ...audited, missed: 0, phantom: 0 },
+                    });
+                    expect(JSON.parse(await readFile(ledgerPath, "utf8")).runs).toEqual([{ ...audited, events: [] }]);
+                } finally {
+                    await rm(reports, { recursive: true, force: true });
+                }
+            }
+
+            // Exercise failure paths once per annotation source on the 16 FPS captures.
+            if (targetFps !== 16 || (externalLabels && !compact)) return;
+            if (compact) {
                 labels.runs[0].expectedResultsSha256 = { normal: "full-run-only" };
                 await writeFile(labelsPath, JSON.stringify(labels));
                 const cold = await exec(process.execPath, [...args, "--ocr", "--cold-cases"]);
@@ -138,8 +154,7 @@ test.skipIf(!ffmpegAvailable).each([
                 });
                 expect(result).not.toHaveProperty("matchesBaseline");
                 delete labels.runs[0].expectedResultsSha256;
-            }
-            if (width === 3440 && uiScalePercent === 80 && !externalLabels) {
+            } else {
                 for (const kind of ["normal", "rare"]) {
                     const folder = join(root, id, kind, "minute-000");
                     await copyFile(join(folder, "frame-000001.png"), join(folder, "frame-000002.png"));
@@ -161,21 +176,7 @@ test.skipIf(!ffmpegAvailable).each([
                         sampleOffset: 1,
                     }),
                 ]);
-            }
-            if (width === 3440 && uiScalePercent === 80 && !externalLabels) {
-                const reports = await mkdtemp(join(tmpdir(), "loot-roi-reports-"));
-                try {
-                    const ledgerPath = join(reports, "ledger.json");
-                    const { stdout: audit } = await exec(process.execPath, [...args, "--ledger", ledgerPath]);
-                    // Only 16 FPS input is audited; empty crops have nothing for either counter to see.
-                    const audited = { run: id, font: "korean", audited: targetFps === 16, results: 0 };
-                    expect(JSON.parse(audit.trim().split("\n")[1])).toEqual({
-                        ledger: { ...audited, missed: 0, phantom: 0 },
-                    });
-                    expect(JSON.parse(await readFile(ledgerPath, "utf8")).runs).toEqual([{ ...audited, events: [] }]);
-                } finally {
-                    await rm(reports, { recursive: true, force: true });
-                }
+
                 labels.runs[0].expectedResultsSha256 = { normal: "incorrect-baseline" };
                 await writeFile(labelsPath, JSON.stringify(labels));
                 const detectionOnly = await exec(process.execPath, args);

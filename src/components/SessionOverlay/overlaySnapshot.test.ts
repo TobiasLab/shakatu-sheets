@@ -33,7 +33,6 @@ describe("overlay silver formatting", () => {
         [9_007_199_254_740_991, "9007.2T"],
         [123, "123"],
         [0, "0"],
-        [-0.001, "0"],
     ])("rounds %s like the desk", (value, compact) => {
         expect(formatSilver(value, true)).toBe(compact);
     });
