@@ -1,5 +1,7 @@
 use gtk::{
+    cairo,
     gdk::{Rectangle, WindowTypeHint},
+    glib,
     prelude::*,
 };
 use gtk_layer_shell::{Edge, KeyboardMode, Layer, LayerShell};
@@ -13,6 +15,7 @@ pub(crate) fn configure_session_overlay(app: &tauri::AppHandle) -> tauri::Result
         return Ok(false);
     };
     let window = overlay.gtk_window()?;
+    round_overlay(&window);
     if !gtk_layer_shell::is_supported() {
         window.set_type_hint(WindowTypeHint::Utility);
         return Ok(false);
@@ -77,6 +80,64 @@ pub(crate) fn configure_session_overlay(app: &tauri::AppHandle) -> tauri::Result
             }
         });
     Ok(true)
+}
+
+fn round_overlay(window: &gtk::ApplicationWindow) {
+    if window.display().supports_shapes() {
+        // X11 can clip the whole window, including on desktops without a compositor.
+        window.connect_size_allocate(|window, size| {
+            window.shape_combine_region(Some(&overlay_shape(size.width(), size.height())));
+        });
+        return;
+    }
+    let Some(visual) = WidgetExt::screen(window).and_then(|screen| screen.rgba_visual()) else {
+        return;
+    };
+    window.set_visual(Some(&visual));
+    window.set_app_paintable(true);
+    // Keep WebKit opaque. GTK's after-handler clears just the four corners over the painted child.
+    window.connect_closure(
+        "draw",
+        true,
+        glib::closure_local!(
+            |window: gtk::ApplicationWindow, context: cairo::Context| -> bool {
+                let _ = clear_corners(
+                    &context,
+                    window.allocated_width(),
+                    window.allocated_height(),
+                );
+                false
+            }
+        ),
+    );
+}
+
+// Pixel insets for the shared panel's 6px radius, from the outermost row inwards.
+fn overlay_shape(width: i32, height: i32) -> cairo::Region {
+    let rectangles = [(4, 0), (2, 1), (1, 2), (0, 4)].map(|(x, y)| {
+        cairo::RectangleInt::new(x, y, (width - 2 * x).max(0), (height - 2 * y).max(0))
+    });
+    cairo::Region::create_rectangles(&rectangles)
+}
+
+fn clear_corners(context: &cairo::Context, width: i32, height: i32) -> Result<(), cairo::Error> {
+    let w = f64::from(width);
+    let h = f64::from(height);
+    let r = 6.;
+    let quarter = std::f64::consts::FRAC_PI_2;
+    context.save()?;
+    context.new_path();
+    context.rectangle(0., 0., w, h);
+    context.new_sub_path();
+    context.arc(w - r, r, r, -quarter, 0.);
+    context.arc(w - r, h - r, r, 0., quarter);
+    context.arc(r, h - r, r, quarter, 2. * quarter);
+    context.arc(r, r, r, 2. * quarter, 3. * quarter);
+    context.close_path();
+    context.set_fill_rule(cairo::FillRule::EvenOdd);
+    context.set_operator(cairo::Operator::Clear);
+    context.fill()?;
+    context.restore()
 }
 
 fn monitor(window: &gtk::ApplicationWindow) -> Option<gtk::gdk::Monitor> {
@@ -403,7 +464,44 @@ pub(crate) fn adjust(
 
 #[cfg(test)]
 mod tests {
-    use super::{clamp_offset, size_on_axis, Motion, Placement};
+    use super::{clamp_offset, clear_corners, overlay_shape, size_on_axis, Motion, Placement};
+    use gtk::cairo;
+
+    #[test]
+    fn overlay_clips_all_four_corners_and_preserves_the_interior() {
+        for (width, height) in [(320, 64), (398, 376), (453, 265)] {
+            let shape = overlay_shape(width, height);
+            let mut surface =
+                cairo::ImageSurface::create(cairo::Format::ARgb32, width, height).unwrap();
+            let context = cairo::Context::new(&surface).unwrap();
+            context.set_source_rgb(1., 1., 1.);
+            context.paint().unwrap();
+            clear_corners(&context, width, height).unwrap();
+            drop(context);
+            let stride = surface.stride() as usize;
+            let pixels = surface.data().unwrap();
+            for (dx, dy, inside) in [
+                (0, 0, false),
+                (1, 1, false),
+                (2, 2, true),
+                (0, 6, true),
+                (6, 0, true),
+                (width / 2, height / 2, true),
+            ] {
+                for x in [dx, width - 1 - dx] {
+                    for y in [dy, height - 1 - dy] {
+                        assert_eq!(shape.contains_point(x, y), inside);
+                        let index = y as usize * stride + x as usize * 4;
+                        if (dx, dy) == (1, 1) {
+                            assert!(pixels[index] < 128, "antialiased edge");
+                        } else {
+                            assert_eq!(pixels[index], if inside { 255 } else { 0 });
+                        }
+                    }
+                }
+            }
+        }
+    }
 
     #[test]
     fn move_accumulates_subpixels_and_ignores_local_feedback_even_on_release() {
