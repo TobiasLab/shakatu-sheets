@@ -4,6 +4,7 @@ import { Feedback } from "../../components/Feedback/Feedback";
 import { GrindSpotPicker } from "../../components/GrindSpotPicker/GrindSpotPicker";
 import type { SpotPreferences } from "../../components/GrindSpotPicker/preferences";
 import { Icon } from "../../components/Icon/Icon";
+import { LearningFeedback } from "../../components/LearningFeedback/LearningFeedback";
 import { LiveLootCapture } from "../../components/LiveLootCapture/LiveLootCapture";
 import { focusLootReview } from "../../components/LiveLootCapture/LootReview";
 import {
@@ -21,11 +22,15 @@ import type { LootFont } from "../../recognition/lootFont";
 import { FinishReviewDialog } from "./FinishReviewDialog";
 import styles from "./LiveSession.module.css";
 import { SessionMetrics } from "./SessionSummary";
-import { SessionTools } from "./SessionTools";
+import { ManualEntry, SessionTools } from "./SessionTools";
 
 export function LiveSessionView({
     controller,
     saved,
+    finishSaved,
+    saveFailed,
+    onFinishReviewChange,
+    onOpenMarket,
     lootFont,
     lootFontReady,
     debugRoiSamples,
@@ -50,6 +55,10 @@ export function LiveSessionView({
     onOpenSelfImprovement: () => void;
     controller: LiveSessionController;
     saved: boolean;
+    finishSaved: boolean;
+    saveFailed: boolean;
+    onFinishReviewChange: (open: boolean) => void;
+    onOpenMarket: () => void;
     lootFont: LootFont;
     lootFontReady: boolean;
     debugRoiSamples: boolean;
@@ -129,9 +138,20 @@ export function LiveSessionView({
     const [preparingReview, setPreparingReview] = useState(false);
     const [finishError, setFinishError] = useState("");
     const [dropView, setDropView] = useState<"inventory" | "ledger">("inventory");
-    const unresolvedCount = capture.reviewResults.filter((entry) => !entry.accepted).length;
+    const unresolved = capture.reviewResults.filter((entry) => !entry.accepted);
+    const finished = session.status === "finished";
+    const prices = market.marketPriceRegion?.toUpperCase();
+    const priceLabel =
+        market.marketPrices === null
+            ? "Loading prices…"
+            : prices && market.currentMarketPrices.length
+              ? `${prices} ${market.usingFallbackPrices ? "fallback" : "prices"}`
+              : market.marketError
+                ? "Prices unavailable"
+                : "No saved prices";
     useEffect(() => {
         finishDialog.current?.close();
+        onFinishReviewChange(false);
         setPreparingReview(false);
         setFinishError("");
         return () => {
@@ -141,16 +161,17 @@ export function LiveSessionView({
 
     function finishSession() {
         finishDialog.current?.close();
+        onFinishReviewChange(false);
         focusCompletion.current = true;
         dispatch({ type: "finish", now: Date.now() });
     }
 
     // The dialog returns focus to the Finish button, which disappears once the session is finished.
     useEffect(() => {
-        if (session.status !== "finished" || !focusCompletion.current) return;
+        if (!finishSaved || !visible || !focusCompletion.current) return;
         focusCompletion.current = false;
         completion.current?.focus();
-    }, [session.status]);
+    }, [finishSaved, visible]);
 
     async function requestFinish() {
         if (preparingReview || !databaseLoaded || session.status === "finished") return;
@@ -158,6 +179,7 @@ export function LiveSessionView({
         if (session.status === "running") dispatch({ type: "pause", now: Date.now() });
         setPreparingReview(true);
         setFinishError("");
+        onFinishReviewChange(true);
         finishDialog.current?.showModal();
         try {
             const remaining = await capture.prepareReview();
@@ -179,6 +201,7 @@ export function LiveSessionView({
         if (preparingReview) capture.stopCapture();
         setPreparingReview(false);
         finishDialog.current?.close();
+        onFinishReviewChange(false);
     }
 
     return (
@@ -193,6 +216,17 @@ export function LiveSessionView({
                     onSelect={changeGrindSpot}
                     spotPreferences={spotPreferences}
                 />
+                {!finished && (
+                    <button
+                        type="button"
+                        className="button subtle"
+                        disabled={!databaseLoaded}
+                        onClick={onOpenMarket}
+                        aria-label={`${priceLabel} · Open Market settings`}
+                    >
+                        {priceLabel} <Icon name="arrow" size={14} />
+                    </button>
+                )}
                 <button
                     type="button"
                     className="button subtle"
@@ -216,6 +250,7 @@ export function LiveSessionView({
             <SessionMetrics
                 controller={controller}
                 saved={saved}
+                finishSaved={finishSaved}
                 visible={visible}
                 trendView={trendView}
                 onTrendViewChange={onTrendViewChange}
@@ -225,7 +260,8 @@ export function LiveSessionView({
                 dialogRef={finishDialog}
                 preparing={preparingReview}
                 error={finishError}
-                unresolvedCount={unresolvedCount}
+                unresolvedCount={unresolved.length}
+                missedBatches={unresolved.flatMap(({ result }) => (result.status === "dropped" ? [result.count] : []))}
                 canFinish={databaseLoaded}
                 onKeepOpen={keepSessionOpen}
                 onReview={() => {
@@ -234,18 +270,32 @@ export function LiveSessionView({
                 }}
                 onFinish={finishSession}
             />
-            {session.status === "finished" && (
+            {finished && !finishSaved && (
+                <p role="status">
+                    {saveFailed ? "Session still unsaved. Retry the save to finish." : "Saving session…"}
+                </p>
+            )}
+            {finishSaved && (
                 <section ref={completion} className={styles.Completion} aria-label="Session complete" tabIndex={-1}>
                     <div>
                         <strong>Session complete</strong>
-                        <span>Review this session in History, or start a new one when you are ready.</span>
+                        <span>
+                            Saved in History · {session.region.toUpperCase()} · {receiptCounts(session.entries)}
+                        </span>
                     </div>
-                    <button className="button" type="button" onClick={onOpenHistory}>
+                    <button className="button primary-button" type="button" onClick={onOpenHistory}>
                         View history
                     </button>
                 </section>
             )}
-            <LiveLootCapture controller={capture} />
+            {finished ? (
+                <LearningFeedback learning={selfImprovement} onOpenSettings={onOpenSelfImprovement} />
+            ) : (
+                <LiveLootCapture
+                    controller={capture}
+                    manualEntry={<ManualEntry controller={controller} visible={visible} fromReview />}
+                />
+            )}
             <LootLedger
                 key={session.id}
                 title="Drops"
@@ -265,14 +315,22 @@ export function LiveSessionView({
                         ))}
                     </fieldset>
                 }
-                tools={<SessionTools controller={controller} visible={visible} />}
+                tools={!finished && <SessionTools controller={controller} visible={visible} />}
                 loading={!databaseLoaded}
                 session={session}
                 visible={visible}
                 editingDisabled={editingDisabled}
-                onRemove={(id) => dispatch({ type: "remove-entry", id })}
-                onUpdate={(id, quantity, unitPrice) => dispatch({ type: "update-entry", id, quantity, unitPrice })}
+                onRemove={(entry) => dispatch({ type: "remove-entry", entry })}
+                onUpdate={(id, quantityChange, unitPrice) =>
+                    dispatch({ type: "update-entry", id, quantityChange, unitPrice })
+                }
             />
         </>
     );
+}
+
+function receiptCounts(entries: LiveSessionController["session"]["entries"]) {
+    const types = new Set(entries.filter((entry) => entry.valuation !== "expense").map((entry) => entry.name)).size;
+    const costs = entries.filter((entry) => entry.valuation === "expense").length;
+    return `${types} loot ${types === 1 ? "type" : "types"} · ${costs} ${costs === 1 ? "expense" : "expenses"}`;
 }

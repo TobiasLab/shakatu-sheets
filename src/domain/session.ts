@@ -31,15 +31,15 @@ export type SessionAction =
     | { type: "resume"; now: number }
     | { type: "finish"; now: number }
     | { type: "set-elapsed"; elapsedMs: number }
-    | { type: "reset" }
+    | { type: "reset"; id: string }
     | { type: "hydrate"; session: SessionState }
     | { type: "set-region"; region: SessionState["region"] }
     | { type: "set-grind-spot"; grindSpotId: string }
     | { type: "import-recognition"; grindSpotId: string; elapsedMs: number; entries: SessionEntry[] }
     | { type: "apply-consumables"; entries: SessionEntry[] }
     | { type: "add-entry"; entry: SessionEntry }
-    | { type: "update-entry"; id: string; quantity: number; unitPrice: number }
-    | { type: "remove-entry"; id: string };
+    | { type: "update-entry"; id: string; quantityChange: number; unitPrice: number }
+    | { type: "remove-entry"; entry: SessionEntry };
 
 export function isActiveSessionStatus(status: SessionStatus) {
     return status !== "finished";
@@ -92,7 +92,9 @@ export function reduceSession(state: SessionState, action: SessionAction): Sessi
                 ? state
                 : { ...state, elapsedMs: action.elapsedMs };
         case "reset":
-            return state.status === "finished" ? createSession(state.region, state.grindSpotId) : state;
+            return state.status === "finished" && state.id === action.id
+                ? createSession(state.region, state.grindSpotId)
+                : state;
         case "hydrate":
             return action.session;
         case "set-region":
@@ -164,36 +166,32 @@ export function reduceSession(state: SessionState, action: SessionAction): Sessi
             };
         }
         case "update-entry": {
-            if (
-                state.status === "finished" ||
-                !Number.isSafeInteger(action.quantity) ||
-                action.quantity <= 0 ||
-                !Number.isSafeInteger(action.unitPrice) ||
-                action.unitPrice < 0
-            )
-                return state;
             const existing = state.entries.find((entry) => entry.id === action.id);
+            if (!existing || state.status === "finished") return state;
+            // Capture may add to the row while the user is correcting its previous quantity.
+            const quantity = existing.quantity + action.quantityChange;
             if (
-                existing?.garmothConsumableId !== undefined &&
-                !Number.isSafeInteger(action.quantity * action.unitPrice)
+                !Number.isSafeInteger(action.quantityChange) ||
+                !Number.isSafeInteger(quantity) ||
+                quantity <= 0 ||
+                !Number.isSafeInteger(action.unitPrice) ||
+                action.unitPrice < 0 ||
+                (existing.garmothConsumableId !== undefined && !Number.isSafeInteger(quantity * action.unitPrice)) ||
+                (existing.quantity === quantity && existing.unitPrice === action.unitPrice)
             )
                 return state;
-            if (!existing || (existing.quantity === action.quantity && existing.unitPrice === action.unitPrice)) {
-                return state;
-            }
             return {
                 ...state,
                 entries: state.entries.map((entry) =>
-                    entry.id === action.id
-                        ? { ...entry, quantity: action.quantity, unitPrice: action.unitPrice }
-                        : entry,
+                    entry.id === action.id ? { ...entry, quantity, unitPrice: action.unitPrice } : entry,
                 ),
             };
         }
         case "remove-entry":
-            return state.status === "finished"
+            // A capture can merge into the same ID between the prompt and this action.
+            return state.status === "finished" || !state.entries.includes(action.entry)
                 ? state
-                : { ...state, entries: state.entries.filter((entry) => entry.id !== action.id) };
+                : { ...state, entries: state.entries.filter((entry) => entry !== action.entry) };
         default:
             return state;
     }
@@ -235,6 +233,11 @@ export function getElapsedMs(state: SessionState, now: number): number {
 
 export function calculateQuantityPerHour(quantity: number, elapsedMs: number): number | null {
     return elapsedMs > 0 ? quantity / (elapsedMs / 3_600_000) : null;
+}
+
+export function entryContribution(entry: SessionEntry) {
+    const value = entry.quantity * entry.unitPrice;
+    return entry.valuation === "expense" ? -value : value * entry.saleMultiplier;
 }
 
 export function calculateEntryTotals(entries: SessionEntry[]) {

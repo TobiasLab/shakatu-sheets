@@ -37,6 +37,9 @@ export function CaptureCorrection({
     const suggestedId = useId();
     const itemSuggested = item !== "" && item === learnedItem;
     const quantitySuggested = learnedQuantity !== undefined && quantity === String(learnedQuantity);
+    const reason = review.result.status === "withheld" ? review.result.reason : null;
+    const checkQuantity = reason === "quantity-not-recognized";
+    const checkItem = reason === "item-not-recognized";
     const retry = useRef<AbortController | null>(null);
     const [retrying, setRetrying] = useState(false);
     const [retryMessage, setRetryMessage] = useState("");
@@ -107,7 +110,7 @@ export function CaptureCorrection({
                             disabled={disabled || retrying}
                             onClick={() => void retryOcr()}
                         >
-                            {retrying ? "Reading capture…" : "Retry OCR"}
+                            {retrying ? "Reading capture…" : "Read again"}
                         </button>
                     </figcaption>
                     <canvas ref={canvas} aria-label="Unrecognized item capture" />
@@ -162,6 +165,7 @@ export function CaptureCorrection({
                     label={
                         <>
                             Item
+                            {checkItem && !itemSuggested && <span className={styles.Check}> · Check</span>}
                             {itemSuggested && (
                                 <span className={styles.Suggested} id={`${suggestedId}-item`} aria-hidden="true">
                                     Suggested
@@ -173,6 +177,7 @@ export function CaptureCorrection({
                     <select
                         required
                         aria-describedby={itemSuggested ? `${suggestedId}-item` : undefined}
+                        data-check={checkItem}
                         value={item}
                         disabled={disabled}
                         onChange={(event) => onDraftChange({ ...draft, item: event.target.value })}
@@ -190,6 +195,7 @@ export function CaptureCorrection({
                     label={
                         <>
                             Quantity
+                            {checkQuantity && !quantitySuggested && <span className={styles.Check}> · Check</span>}
                             {quantitySuggested && (
                                 <span className={styles.Suggested} id={`${suggestedId}-quantity`} aria-hidden="true">
                                     Suggested
@@ -201,6 +207,7 @@ export function CaptureCorrection({
                     <input
                         type="number"
                         aria-describedby={quantitySuggested ? `${suggestedId}-quantity` : undefined}
+                        data-check={checkQuantity}
                         min="1"
                         step="1"
                         max={Number.MAX_SAFE_INTEGER}

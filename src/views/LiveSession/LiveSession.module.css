@@ -41,6 +41,39 @@
 .PrimaryMetric strong {
     color: var(--gold);
 }
+.TrashRate,
+.TrendTimes {
+    display: none;
+}
+@media (min-width: 1400px) {
+    .Readout:has(figure) {
+        --text-metric: 34px;
+        column-gap: 42px;
+    }
+    .Readout:has(figure) .PrimaryMetric strong {
+        font-size: 40px;
+    }
+    .Readout:has(figure) .TrashRate {
+        display: flex;
+        gap: 6px;
+        margin-top: 8px;
+    }
+    .TrashRate b {
+        color: var(--text-soft);
+        font-weight: 550;
+    }
+    .Readout > .Trend {
+        max-width: 510px;
+    }
+    .Readout .TrendTimes {
+        display: flex;
+        justify-content: space-between;
+        margin-top: 3px;
+        color: var(--muted);
+        font-size: 11px;
+        font-variant-numeric: tabular-nums;
+    }
+}
 .StateBadge {
     margin-left: 8px;
     padding: 0 7px;

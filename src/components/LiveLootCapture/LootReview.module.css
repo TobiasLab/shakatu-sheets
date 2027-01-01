@@ -219,6 +219,12 @@
 .QuantityField {
     flex: 0 0 132px;
 }
+.Check {
+    color: var(--warning);
+}
+.CorrectionFields [data-check="true"]:not(:focus) {
+    border-color: var(--warning);
+}
 .Suggested {
     margin-left: 6px;
     padding: 0 6px;

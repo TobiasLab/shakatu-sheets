@@ -9,6 +9,7 @@ export function FinishReviewDialog({
     preparing,
     error,
     unresolvedCount,
+    missedBatches = [],
     canFinish,
     onKeepOpen,
     onReview,
@@ -18,6 +19,7 @@ export function FinishReviewDialog({
     preparing: boolean;
     error: string;
     unresolvedCount: number;
+    missedBatches?: number[];
     canFinish: boolean;
     onKeepOpen: () => void;
     onReview: () => void;
@@ -34,8 +36,16 @@ export function FinishReviewDialog({
         summary = "Your session is still open";
         description = "Keep the session open and try finishing again.";
     } else if (hasUnreviewedDrops) {
-        summary = `${unresolvedCount} ${unresolvedCount === 1 ? "drop needs" : "drops need"} review`;
-        description = "These drops are not included in your session totals.";
+        summary = `${unresolvedCount} review ${unresolvedCount === 1 ? "entry remains" : "entries remain"}`;
+        const entries = unresolvedCount - missedBatches.length;
+        const missed = missedBatches.reduce((sum, count) => sum + count, 0);
+        const parts = [];
+        if (entries) parts.push(`${entries} individual ${entries === 1 ? "entry" : "entries"}`);
+        if (missed) {
+            const batches = missedBatches.length === 1 ? "1 batch" : `${missedBatches.length} batches`;
+            parts.push(`${batches} of ${missed} missed ${missed === 1 ? "notification" : "notifications"}`);
+        }
+        description = `${parts.join(" and ")} ${unresolvedCount === 1 ? "is" : "are"} excluded from your total.`;
     }
 
     return (
@@ -48,7 +58,7 @@ export function FinishReviewDialog({
         >
             <DialogHeader
                 titleId="finish-review-title"
-                title={preparing ? "Reading final drops…" : "Review before finishing"}
+                title={preparing ? "Reading final drops…" : "Finish this session?"}
                 closeLabel="Close finish review"
                 onClose={onKeepOpen}
             />
@@ -77,7 +87,7 @@ export function FinishReviewDialog({
                 </button>
                 {!preparing && hasUnreviewedDrops && (
                     <button type="button" className="button primary-button" onClick={onReview}>
-                        Review drops <Icon name="arrow" size={16} />
+                        Review entries <Icon name="arrow" size={16} />
                     </button>
                 )}
                 {readyToFinish && !hasUnreviewedDrops && (
@@ -88,9 +98,9 @@ export function FinishReviewDialog({
             </footer>
             {readyToFinish && hasUnreviewedDrops && (
                 <div className={styles.Discard}>
-                    <span>Unreviewed drops will be discarded.</span>
+                    <span>Clears this review queue.</span>
                     <button type="button" className="button subtle" disabled={!canFinish} onClick={onFinish}>
-                        Finish without adding these drops
+                        Finish without these entries
                     </button>
                 </div>
             )}
