@@ -1,4 +1,4 @@
-use std::{collections::BTreeMap, path::PathBuf};
+use std::{collections::BTreeMap, path::Path};
 
 use crate::persistence::sessions::SessionRecord;
 use rusqlite::Connection;
@@ -278,7 +278,7 @@ pub(crate) async fn resolve_garmoth_upload(
 /// deletion. Claiming the upload rechecks that the session is still finished.
 pub(crate) async fn upload(
     input: &GarmothUploadInput,
-    path: &PathBuf,
+    path: &Path,
     client: reqwest::Client,
     base_url: &str,
 ) -> Result<GarmothUploadResult, String> {

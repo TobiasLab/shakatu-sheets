@@ -17,6 +17,11 @@ export function createSessionPersistence(save: (session: SessionState) => Promis
         else records.set(session.id, { latest: session, queued: null, saved: null });
     }
 
+    // The desk can receive a change already committed by History, or an untouched draft during recovery.
+    function markClean(session: SessionState) {
+        records.set(session.id, { latest: session, queued: null, saved: session });
+    }
+
     function savePending() {
         const writes: Promise<unknown>[] = [];
         for (const record of records.values()) {
@@ -72,5 +77,5 @@ export function createSessionPersistence(save: (session: SessionState) => Promis
         return () => clearInterval(timer);
     }
 
-    return { enqueue, update, savePending, flush, startAutosave };
+    return { enqueue, update, markClean, savePending, flush, startAutosave };
 }

@@ -1,4 +1,5 @@
 use super::*;
+use crate::persistence::open_database;
 use std::fs;
 
 struct TestDirectory(PathBuf);
@@ -46,7 +47,7 @@ fn example(index: u32) -> QuantityExampleInput {
     }
 }
 
-fn enable(path: &PathBuf) {
+fn enable(path: &Path) {
     operate(
         path,
         LearningOperation::Settings {
@@ -147,7 +148,7 @@ fn learning_does_not_modify_the_session_database_and_main_can_reopen_it() {
     let dir = TestDirectory::new();
     let session_path = dir.0.join("shakatu-sheets.sqlite3");
     {
-        let mut connection = open_database(&session_path).unwrap();
+        let mut connection = open_or_create_database(&session_path).unwrap();
         crate::persistence::migrate(&mut connection).unwrap();
         connection.execute_batch(
             "INSERT INTO sessions(id,region,grind_spot_id,status,elapsed_ms,created_at,updated_at) VALUES('existing','eu','spot','paused',100,1,1);

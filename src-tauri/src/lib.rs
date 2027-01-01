@@ -14,9 +14,9 @@ pub fn run() {
     configure_linux_webview();
 
     let builder = tauri::Builder::default().setup(|app| {
-        app.manage(persistence::DatabasePath(persistence::initialize_database(
-            app.handle(),
-        )));
+        app.manage(persistence::DatabasePath::new(
+            persistence::initialize_database(app.handle()),
+        ));
         app.manage(garmoth::GarmothOperations::default());
         app.manage(native_capture::NativeCaptureState::default());
         session_overlay_window::create(app.handle())?;

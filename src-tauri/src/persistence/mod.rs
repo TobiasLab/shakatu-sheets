@@ -1,6 +1,7 @@
 use std::{
     fs,
     path::{Path, PathBuf},
+    sync::OnceLock,
 };
 
 use rusqlite::Connection;
@@ -35,17 +36,30 @@ const DATABASE_VERSION: i64 = 7;
 pub(crate) const MAX_SAFE_INTEGER: i64 = 9_007_199_254_740_991;
 
 /// The database file, or why startup could not open it. Commands report that reason instead of failing opaquely.
-pub struct DatabasePath(pub Result<PathBuf, String>);
+pub struct DatabasePath {
+    initial: Result<PathBuf, String>,
+    recovered: OnceLock<PathBuf>,
+}
 
 impl DatabasePath {
+    pub fn new(initial: Result<PathBuf, String>) -> Self {
+        Self {
+            initial,
+            recovered: OnceLock::new(),
+        }
+    }
+
     pub fn path(&self) -> Result<&PathBuf, String> {
-        self.0
+        if let Some(path) = self.recovered.get() {
+            return Ok(path);
+        }
+        self.initial
             .as_ref()
             .map_err(|error| format!("Could not open the database: {error}"))
     }
 }
 
-pub fn initialize_database(app: &AppHandle) -> Result<PathBuf, String> {
+fn database_path(app: &AppHandle) -> Result<PathBuf, String> {
     let app_data_dir = match std::env::var_os("SHAKATU_DATA_DIR") {
         Some(path) => {
             let path = PathBuf::from(path);
@@ -62,8 +76,12 @@ pub fn initialize_database(app: &AppHandle) -> Result<PathBuf, String> {
     fs::create_dir_all(&app_data_dir).map_err(|error| error.to_string())?;
     secure_directory(&app_data_dir)?;
 
-    let path = app_data_dir.join("shakatu-sheets.sqlite3");
-    let mut connection = open_database(&path)?;
+    Ok(app_data_dir.join("shakatu-sheets.sqlite3"))
+}
+
+pub fn initialize_database(app: &AppHandle) -> Result<PathBuf, String> {
+    let path = database_path(app)?;
+    let mut connection = open_or_create_database(&path)?;
     migrate(&mut connection)?;
     Ok(path)
 }
@@ -80,8 +98,18 @@ pub(crate) async fn run_database<T: Send + 'static>(
         .map_err(|error| error.to_string())?
 }
 
-pub(crate) fn open_database(path: &PathBuf) -> Result<Connection, String> {
-    let connection = Connection::open(path).map_err(|error| error.to_string())?;
+pub(crate) fn open_database(path: &Path) -> Result<Connection, String> {
+    // A disconnected volume must never turn a command or recovery attempt into an empty replacement store.
+    let flags = rusqlite::OpenFlags::default() - rusqlite::OpenFlags::SQLITE_OPEN_CREATE;
+    open_with_flags(path, flags)
+}
+
+fn open_or_create_database(path: &Path) -> Result<Connection, String> {
+    open_with_flags(path, rusqlite::OpenFlags::default())
+}
+
+fn open_with_flags(path: &Path, flags: rusqlite::OpenFlags) -> Result<Connection, String> {
+    let connection = Connection::open_with_flags(path, flags).map_err(|error| error.to_string())?;
     configure_connection(&connection)?;
     secure_database_files(path)?;
     Ok(connection)

@@ -1,4 +1,4 @@
-use std::path::PathBuf;
+use std::path::Path;
 
 use rusqlite::{params, Connection, OptionalExtension, Transaction, TransactionBehavior};
 use serde::{Deserialize, Serialize};
@@ -801,7 +801,7 @@ pub(super) fn delete_finished_session_record(
 }
 
 pub(super) async fn delete_finished_session_at_path(
-    path: &PathBuf,
+    path: &Path,
     id: &str,
     operations: &GarmothOperations,
 ) -> Result<(), String> {
@@ -938,9 +938,34 @@ pub(crate) fn apply_finished_session_consumables_record(
 
 #[tauri::command]
 pub async fn load_active_session(
+    app: tauri::AppHandle,
     state: State<'_, DatabasePath>,
+    retry: Option<bool>,
 ) -> Result<Option<SessionRecord>, String> {
+    if retry == Some(true) {
+        let known_path = state.path().ok().cloned();
+        let (path, session) = tauri::async_runtime::spawn_blocking(move || {
+            let path = match known_path {
+                Some(path) => path,
+                None => super::database_path(&app)?,
+            };
+            let session = retry_session_load(&path)?;
+            Ok::<_, String>((path, session))
+        })
+        .await
+        .map_err(|error| error.to_string())??;
+        if state.initial.is_err() {
+            let _ = state.recovered.set(path);
+        }
+        return Ok(session);
+    }
     run_database(state, |connection| load_active_session_record(connection)).await
+}
+
+pub(super) fn retry_session_load(path: &Path) -> Result<Option<SessionRecord>, String> {
+    let mut connection = open_database(path)?;
+    super::migrate(&mut connection)?;
+    load_active_session_record(&connection)
 }
 
 #[tauri::command]

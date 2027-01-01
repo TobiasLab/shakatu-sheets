@@ -34,18 +34,34 @@ use super::{
 
 #[test]
 fn database_path_reports_why_startup_could_not_open_it() {
-    let opened = super::DatabasePath(Ok(PathBuf::from("/data/shakatu-sheets.sqlite3")));
+    let opened = super::DatabasePath::new(Ok(PathBuf::from("/data/shakatu-sheets.sqlite3")));
     assert_eq!(
         opened.path().unwrap(),
         &PathBuf::from("/data/shakatu-sheets.sqlite3")
     );
-    let failed = super::DatabasePath(Err(
-        "database version 99 is newer than supported version 6".into()
+    let failed = super::DatabasePath::new(Err(
+        "database version 99 is newer than supported version 6".into(),
     ));
     assert_eq!(
         failed.path().unwrap_err(),
         "Could not open the database: database version 99 is newer than supported version 6"
     );
+}
+
+#[test]
+fn retry_reads_the_original_session_and_never_creates_a_missing_database() {
+    let (path, mut connection) = temporary_database();
+    let original = session(SessionStatus::Paused);
+    save_session_record(&mut connection, &original).unwrap();
+    drop(connection);
+
+    let loaded = super::sessions::retry_session_load(&path).unwrap().unwrap();
+    assert_eq!(loaded.id, original.id);
+    assert_eq!(loaded.entries[0].quantity, original.entries[0].quantity);
+    remove_temporary_database(&path);
+    assert!(open_database(&path).is_err());
+    assert!(super::sessions::retry_session_load(&path).is_err());
+    assert!(!path.exists());
 }
 
 fn temporary_database() -> (PathBuf, Connection) {
@@ -57,7 +73,7 @@ fn temporary_database() -> (PathBuf, Connection) {
         "shakatu-sheets-test-{}-{nonce}.sqlite3",
         std::process::id()
     ));
-    let mut connection = open_database(&path).expect("open temporary database");
+    let mut connection = super::open_or_create_database(&path).expect("open temporary database");
     migrate(&mut connection).expect("migrate temporary database");
     (path, connection)
 }
