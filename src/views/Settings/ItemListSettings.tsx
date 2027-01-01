@@ -59,8 +59,8 @@ export function ItemListSettings({ itemLists }: { itemLists: PersistedSetting<It
     return (
         <>
             <div className={styles.List}>
-                <h3 id="ignored-items-title">Ignored items</h3>
-                <p>Recognition skips these drops.</p>
+                <h3 id="ignored-items-title">Ignored by recognition</h3>
+                <p>New captures skip these names. Recorded loot stays in your session.</p>
                 {lists.ignoredItems.length > 0 && (
                     <ul aria-labelledby="ignored-items-title">
                         {lists.ignoredItems.map((name) => (
@@ -104,8 +104,11 @@ export function ItemListSettings({ itemLists }: { itemLists: PersistedSetting<It
                 {error?.list === "ignored" && <Feedback tone="error">{error.message}</Feedback>}
             </div>
             <div className={styles.List}>
-                <h3 id="general-items-title">Items at every grind spot</h3>
-                <p>Recognized and offered at every spot, at full vendor value.</p>
+                <h3 id="general-items-title">Available at every spot</h3>
+                <p>
+                    Recognition and manual entry use these vendor prices. If a spot already lists the item, it keeps its
+                    own price.
+                </p>
                 {lists.generalItems.length > 0 && (
                     <table aria-labelledby="general-items-title">
                         <thead>

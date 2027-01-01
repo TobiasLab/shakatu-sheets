@@ -149,7 +149,7 @@ try {
         await evaluate(
             "[...[...document.querySelectorAll('#self-improvement table')].find(t=>t.caption.textContent.startsWith('Items')).tBodies[0].rows].map(row=>[...row.children].map(cell=>cell.textContent))",
         ),
-        [["Black Stone", "1", "0", "0", "0", "Not ready"]],
+        [["Black Stone", "1", "0", "0", "0", "3 more"]],
         "Recovery checks list each learned item with its evidence",
     );
     assert.equal(
@@ -337,7 +337,7 @@ try {
     await evaluate("document.querySelectorAll('input[type=checkbox]')[1].click()");
     await until("window.learningState.autoAllow===true");
     await until(
-        "[...document.querySelectorAll('summary')].some(el=>el.textContent==='Automatic recovery checks 0 ready')",
+        "[...document.querySelectorAll('summary')].some(el=>el.textContent==='Automatic recovery checks 0 labels ready')",
     );
     await button("Delete");
     await until("window.saved.examples.length===2");

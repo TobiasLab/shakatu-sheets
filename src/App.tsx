@@ -28,7 +28,7 @@ import { useSessionOverlay } from "./hooks/useSessionOverlay";
 import type { LootFont } from "./recognition/lootFont";
 import { HistoryView } from "./views/History/History";
 import { LiveSessionView } from "./views/LiveSession/LiveSession";
-import { SettingsView } from "./views/Settings/Settings";
+import { type SettingsTarget, SettingsView } from "./views/Settings/Settings";
 
 export function App() {
     const [captureSetupRequest, setCaptureSetupRequest] = useState(0);
@@ -66,7 +66,7 @@ export function App() {
         "ROI sample recording",
     );
     const selfImprovement = useSelfImprovement();
-    const [showSelfImprovement, setShowSelfImprovement] = useState(false);
+    const [settingsTarget, setSettingsTarget] = useState<SettingsTarget | null>(null);
     const stopCaptureRef = useRef<(() => Promise<void>) | null>(null);
     const settings = [
         overlayLayouts,
@@ -122,6 +122,11 @@ export function App() {
         setCaptureSetupRequest((request) => request + 1);
     }
 
+    function openSettings(target: SettingsTarget) {
+        setSettingsTarget(target);
+        setView("settings");
+    }
+
     async function reopenFinishedSession(id: string) {
         await persistedSession.reopen(id);
         setView("live");
@@ -139,7 +144,7 @@ export function App() {
             <AppShell
                 view={view}
                 onViewChange={(next) => {
-                    setShowSelfImprovement(false);
+                    setSettingsTarget(null);
                     setView(next);
                 }}
                 databaseStatus={persistedSession.databaseStatus}
@@ -151,7 +156,7 @@ export function App() {
                 session={persistedSession.session}
                 captureStatus={captureStatus}
                 onOpenReview={() => {
-                    setShowSelfImprovement(false);
+                    setSettingsTarget(null);
                     setView("live");
                     // The desk becomes visible on the next render.
                     requestAnimationFrame(focusLootReview);
@@ -163,10 +168,7 @@ export function App() {
                         controller={liveSession}
                         saved={persistedSession.databaseStatus === "ready"}
                         selfImprovement={selfImprovement}
-                        onOpenSelfImprovement={() => {
-                            setShowSelfImprovement(true);
-                            setView("settings");
-                        }}
+                        onOpenSelfImprovement={() => openSettings("self-improvement")}
                         lootFont={lootFont.value}
                         lootFontReady={lootFont.loaded && !lootFont.saving && !lootFont.error}
                         debugRoiSamples={debugRoiSamples.value}
@@ -189,7 +191,7 @@ export function App() {
                         databaseStatus={persistedSession.databaseStatus}
                         onReopen={reopenFinishedSession}
                         onSessionCorrected={persistedSession.onSessionCorrected}
-                        onOpenSettings={() => setView("settings")}
+                        onOpenSettings={() => openSettings("integrations")}
                         trendView={trendView.value}
                         onTrendViewChange={trendView.update}
                     />
@@ -207,7 +209,7 @@ export function App() {
                         lootFont={lootFont}
                         debugRoiSamples={import.meta.env.DEV ? debugRoiSamples : null}
                         selfImprovement={selfImprovement}
-                        showSelfImprovement={showSelfImprovement}
+                        target={settingsTarget}
                     />
                 ) : null}
             </AppShell>

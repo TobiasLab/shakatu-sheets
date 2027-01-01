@@ -9,6 +9,8 @@ import type { LiveLootReviewEntry } from "./liveLootReview";
 import type { LootFont } from "./lootFont";
 import { normalizeItem, parseLootItem, parseLootQuantity } from "./lootReadings";
 
+export const MIN_LABEL_EXAMPLES = 4;
+
 export type LearningProfile = {
     font: LootFont;
     uiScalePercent: 80 | 100;
@@ -306,7 +308,10 @@ export function prepareQuantityLearning(state: Omit<QuantityLearning, "unreadabl
                     )
                     .map((entry) => entry.id);
                 const qualifies =
-                    own.length >= 4 && correct === own.length && alternativesCorrect >= 1 && wrongExamples.length === 0;
+                    own.length >= MIN_LABEL_EXAMPLES &&
+                    correct === own.length &&
+                    alternativesCorrect >= 1 &&
+                    wrongExamples.length === 0;
                 if (qualifies) eligible.add(`${key}/${label}`);
                 evidence.push({
                     profile,
