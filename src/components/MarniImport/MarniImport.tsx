@@ -1,11 +1,12 @@
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { getGrindSpotDrops, grindSpotName, grindSpots } from "../../data/grindSpots";
-import { createEntry, type SessionEntry } from "../../domain/session";
+import { createEntry } from "../../domain/session";
 import type { LiveSessionController } from "../../hooks/useLiveSession";
 import { type MarniRecognition, recognizeMarniScreenshot } from "../../recognition/marni";
 import { Feedback } from "../Feedback/Feedback";
 import { FormField } from "../FormField/FormField";
 import styles from "./MarniImport.module.css";
+import { parseDurationInput, reviewMarniItem } from "./review";
 
 function formatDurationInput(elapsedMs: number | null): string {
     if (elapsedMs === null) return "";
@@ -15,15 +16,14 @@ function formatDurationInput(elapsedMs: number | null): string {
         .join(":");
 }
 
-function parseDurationInput(value: string): number | null {
-    const match = value.match(/^(\d+):([0-5]\d):([0-5]\d)$/);
-    if (!match) return null;
-    const elapsedMs = (Number(match[1]) * 3_600 + Number(match[2]) * 60 + Number(match[3])) * 1_000;
-    return Number.isSafeInteger(elapsedMs) && elapsedMs > 0 ? elapsedMs : null;
-}
-
-export function MarniImport({ controller }: { controller: LiveSessionController }) {
-    const { session, dispatch, databaseLoaded, market } = controller;
+export function MarniImport({
+    controller,
+    onPendingChange,
+}: {
+    controller: LiveSessionController;
+    onPendingChange: (pending: boolean) => void;
+}) {
+    const { session, dispatch, databaseLoaded, market, spotEditable, dropPrice } = controller;
     const input = useRef<HTMLInputElement>(null);
     const [draft, setDraft] = useState<MarniRecognition | null>(null);
     const [duration, setDuration] = useState("");
@@ -32,21 +32,41 @@ export function MarniImport({ controller }: { controller: LiveSessionController 
     const [message, setMessage] = useState("");
     const [error, setError] = useState("");
     const processing = status !== "";
-    const canImport =
-        databaseLoaded && session.status === "idle" && session.elapsedMs === 0 && session.entries.length === 0;
+    const pending = processing || !!draft || !!message || !!error;
+    useEffect(() => onPendingChange(pending), [pending, onPendingChange]);
+    const canImport = databaseLoaded && spotEditable;
     const drops = getGrindSpotDrops(draft?.grindSpotId ?? session.grindSpotId);
     const elapsedMs = parseDurationInput(duration);
-    const selectedItems =
-        draft?.items.filter(
-            (item) =>
-                item.suggestedDropName !== "" &&
-                Number.isSafeInteger(Number(item.quantity)) &&
-                Number(item.quantity) > 0,
-        ) ?? [];
+    const rows = draft?.items.map((item) => reviewMarniItem(item, drops, dropPrice)) ?? [];
+    const included = rows.filter((row) => row.action === "include");
+    const blocked = rows.filter((row) => row.action === "block");
+    const skipped = rows.length - included.length - blocked.length;
+    const warnings = included.filter((row) => row.status !== "Ready").length;
+    const readingPrices = market.marketPrices === null;
+    const ready =
+        canImport && !processing && !readingPrices && elapsedMs !== null && included.length > 0 && !blocked.length;
+    const problems = draft && error ? [error] : [];
+    if (draft && !readingPrices && blocked.length) {
+        const missing = new Set<string>();
+        const manual = new Set<string>();
+        for (const row of blocked) {
+            (row.status === "No price" ? missing : manual).add(row.item.suggestedDropName);
+        }
+        if (missing.size) {
+            const action =
+                draft.grindSpotId === session.grindSpotId
+                    ? "Fetch prices in Settings → Market."
+                    : `Switch the session to ${grindSpotName(draft.grindSpotId)} and fetch its prices.`;
+            problems.push(`No saved price for ${[...missing].join(", ")}. ${action}`);
+        }
+        if (manual.size) {
+            problems.push(`Set ${[...manual].join(", ")} to Ignore item and add manually with a price.`);
+        }
+    }
 
     async function chooseScreenshot(file: File | undefined) {
-        if (!file || !canImport) return;
-        setDraft(null);
+        if (!file || !canImport || processing) return;
+        setStatus("Reading screenshot…");
         setMessage("");
         setError("");
         setProgress(0);
@@ -86,76 +106,46 @@ export function MarniImport({ controller }: { controller: LiveSessionController 
     }
 
     function changeGrindSpot(grindSpotId: string) {
+        const next = getGrindSpotDrops(grindSpotId);
         setDraft((current) =>
             current
                 ? {
                       ...current,
                       grindSpotId,
-                      items: current.items.map((item) => ({ ...item, suggestedDropName: "", matchScore: null })),
+                      items: current.items.map((item) =>
+                          next.some((drop) => drop.name === item.suggestedDropName)
+                              ? item
+                              : { ...item, suggestedDropName: "", matchScore: null },
+                      ),
                   }
                 : current,
         );
     }
 
     function applyImport() {
-        if (!draft || elapsedMs === null || selectedItems.length === 0 || !canImport || market.marketPrices === null) {
-            return;
-        }
-        const entries: SessionEntry[] = [];
-        const unfetched = new Set<string>();
-        const unpriceable = new Set<string>();
-        for (const item of selectedItems) {
-            const drop = drops.find((candidate) => candidate.name === item.suggestedDropName);
-            if (!drop) throw new Error(`Unknown recognized item: ${item.suggestedDropName}`);
-            const marketPrice = market.currentMarketPrices.find(
-                (price) => price.itemId === drop.marketItemId,
-            )?.basePrice;
-            const unitPrice = marketPrice ?? drop.unitPrice;
-            if (unitPrice === null || !Number.isSafeInteger(unitPrice) || unitPrice < 0) {
-                (drop.marketItemId === undefined ? unpriceable : unfetched).add(drop.name);
-                continue;
-            }
-            entries.push({
-                ...createEntry(drop.name, Number(item.quantity), unitPrice, drop.valuation),
-                source: "recognition" as const,
-            });
-        }
-        if (unfetched.size > 0 || unpriceable.size > 0) {
-            const problems: string[] = [];
-            if (unfetched.size > 0) {
-                // Saved prices cover only the session's grind spot.
-                const names = [...unfetched].join(", ");
-                const spotName = grindSpotName(draft.grindSpotId);
-                problems.push(
-                    draft.grindSpotId === session.grindSpotId
-                        ? `No saved price for ${names}. Fetch prices in Settings → Market first.`
-                        : `No saved price for ${names}. Switch the session to ${spotName} and fetch its prices first.`,
-                );
-            }
-            if (unpriceable.size > 0) {
-                problems.push(
-                    `${[...unpriceable].join(", ")} ${unpriceable.size === 1 ? "has" : "have"} no market price. ` +
-                        "Set those rows to Ignore item and add them manually with a price.",
-                );
-            }
-            setError(problems.join(" "));
-            return;
-        }
+        if (!draft || !ready || elapsedMs === null) return;
+        const entries = included.map(({ drop, quantity, price }) => ({
+            ...createEntry(drop.name, quantity, price, drop.valuation),
+            source: "recognition" as const,
+        }));
         dispatch({ type: "import-recognition", grindSpotId: draft.grindSpotId, elapsedMs, entries });
         setMessage(`Imported ${entries.length} ${entries.length === 1 ? "entry" : "entries"} into the session.`);
         setDraft(null);
         setDuration("");
         setError("");
+        input.current?.closest("dialog")?.querySelector("button")?.focus();
     }
 
     return (
         <section className={styles.ImportPanel} aria-labelledby="marni-import-heading">
             <div className={styles.ImportIntro}>
                 <div>
-                    <h2 id="marni-import-heading">Import Marni loot</h2>
-                    <span>Use a cropped loot tracker screenshot at 80%, 100%, or 120% UI scale.</span>
+                    <h2 id="marni-import-heading">{draft ? "Review Marni loot" : "Import Marni loot"}</h2>
+                    {!draft && !message && (
+                        <span>Use a cropped loot tracker screenshot at 80%, 100%, or 120% UI scale.</span>
+                    )}
                 </div>
-                <label className={`button ${styles.FileButton}`}>
+                <label className={`button ${styles.FileButton}`} hidden={!canImport}>
                     {processing ? "Reading screenshot..." : "Choose screenshot"}
                     <input
                         ref={input}
@@ -166,7 +156,7 @@ export function MarniImport({ controller }: { controller: LiveSessionController 
                     />
                 </label>
             </div>
-            {!canImport && !draft && !message && (
+            {!canImport && !message && (
                 <p className={styles.Note}>Start with an empty session to import a screenshot.</p>
             )}
             {processing && (
@@ -175,13 +165,17 @@ export function MarniImport({ controller }: { controller: LiveSessionController 
                     <span>{status}</span>
                 </div>
             )}
-            {error && <Feedback tone="error">{error}</Feedback>}
+            {error && !draft && <Feedback tone="error">{error}</Feedback>}
             {message && <Feedback tone="success">{message}</Feedback>}
             {draft && (
                 <div className={styles.Draft}>
                     <div className={styles.DraftMeta}>
                         <FormField label="Grind spot">
-                            <select value={draft.grindSpotId} onChange={(event) => changeGrindSpot(event.target.value)}>
+                            <select
+                                disabled={processing}
+                                value={draft.grindSpotId}
+                                onChange={(event) => changeGrindSpot(event.target.value)}
+                            >
                                 {grindSpots.map((spot) => (
                                     <option key={spot.id} value={spot.id}>
                                         {spot.name}
@@ -191,6 +185,7 @@ export function MarniImport({ controller }: { controller: LiveSessionController 
                         </FormField>
                         <FormField label="Duration (HH:MM:SS)">
                             <input
+                                disabled={processing}
                                 value={duration}
                                 placeholder="01:00:00"
                                 inputMode="numeric"
@@ -199,10 +194,12 @@ export function MarniImport({ controller }: { controller: LiveSessionController 
                             />
                         </FormField>
                     </div>
-                    <p className={styles.ReviewNote}>
-                        Review every row marked Check. Low-confidence suggestions stay filled in; blank or invalid rows
-                        are ignored until corrected.
-                    </p>
+                    {problems.length > 0 && (
+                        // biome-ignore lint/a11y/noNoninteractiveTabindex: Long lists of missing prices need keyboard scrolling.
+                        <p className={styles.Problems} role="alert" tabIndex={0}>
+                            {problems.join(" ")}
+                        </p>
+                    )}
                     <div className={styles.Items}>
                         <div className={styles.ItemsHeader} aria-hidden="true">
                             <span>Slot</span>
@@ -210,21 +207,23 @@ export function MarniImport({ controller }: { controller: LiveSessionController 
                             <span>Quantity</span>
                             <span>Status</span>
                         </div>
-                        {draft.items.map((item) => {
-                            const quantity = Number(item.quantity);
-                            const needsReview =
-                                item.suggestedDropName === "" ||
-                                !Number.isSafeInteger(quantity) ||
-                                quantity <= 0 ||
-                                item.quantityConfidence < 70 ||
-                                item.matchScore === null ||
-                                item.matchScore > 0.25;
+                        {rows.map(({ item, status, action }) => {
+                            const ignored = status === "Ignored";
+                            const invalidQuantity = action === "skip" && !ignored;
+                            const label = action === "block" && readingPrices ? "Reading prices…" : status;
+                            const statusId = `marni-status-${item.slot}`;
                             return (
-                                <div className={styles.Item} key={item.slot} data-needs-review={needsReview}>
+                                <div
+                                    className={styles.Item}
+                                    key={item.slot}
+                                    data-needs-review={action !== "skip" && status !== "Ready"}
+                                >
                                     <img src={item.thumbnail} alt={`Screenshot loot slot ${item.slot + 1}`} />
-                                    <FormField label="Item" className={styles.RowField}>
+                                    <FormField label={`Item in slot ${item.slot + 1}`} className={styles.RowField}>
                                         <select
+                                            disabled={processing}
                                             value={item.suggestedDropName}
+                                            aria-describedby={statusId}
                                             onChange={(event) =>
                                                 updateItem(item.slot, "suggestedDropName", event.target.value)
                                             }
@@ -237,39 +236,62 @@ export function MarniImport({ controller }: { controller: LiveSessionController 
                                             ))}
                                         </select>
                                     </FormField>
-                                    <FormField label="Quantity" className={styles.RowField}>
+                                    <FormField label={`Quantity in slot ${item.slot + 1}`} className={styles.RowField}>
                                         <input
                                             type="number"
                                             min="1"
                                             step="1"
+                                            disabled={processing}
                                             value={item.quantity}
-                                            aria-invalid={!Number.isSafeInteger(quantity) || quantity <= 0}
+                                            aria-invalid={invalidQuantity}
+                                            aria-describedby={statusId}
                                             onChange={(event) => updateItem(item.slot, "quantity", event.target.value)}
                                         />
                                     </FormField>
-                                    <span className={needsReview ? styles.Check : styles.Ready}>
-                                        {needsReview ? "Check" : "Ready"}
+                                    <span
+                                        id={statusId}
+                                        className={
+                                            action === "skip"
+                                                ? styles.Skip
+                                                : status === "Ready"
+                                                  ? styles.Ready
+                                                  : styles.Check
+                                        }
+                                    >
+                                        {label}
                                     </span>
                                 </div>
                             );
                         })}
                     </div>
                     <div className={styles.Actions}>
-                        <button className="button subtle" type="button" onClick={() => setDraft(null)}>
+                        <div aria-live="polite">
+                            {warnings > 0 && (
+                                <>
+                                    <strong>{warnings} to check</strong> among{" "}
+                                </>
+                            )}
+                            {included.length} included · {skipped} skipped
+                            {readingPrices
+                                ? " · Reading prices…"
+                                : blocked.length > 0 && <strong> · {blocked.length} blocked</strong>}
+                            {elapsedMs === null && <strong> · Enter a positive duration</strong>}
+                        </div>
+                        <button
+                            className="button subtle"
+                            type="button"
+                            disabled={processing}
+                            onClick={() => {
+                                setDraft(null);
+                                setError("");
+                                if (canImport) input.current?.focus();
+                                else input.current?.closest("dialog")?.querySelector("button")?.focus();
+                            }}
+                        >
                             Cancel
                         </button>
-                        <button
-                            className="button primary-button"
-                            type="button"
-                            disabled={
-                                !canImport ||
-                                elapsedMs === null ||
-                                selectedItems.length === 0 ||
-                                market.marketPrices === null
-                            }
-                            onClick={applyImport}
-                        >
-                            Import {selectedItems.length} items
+                        <button className="button primary-button" type="button" disabled={!ready} onClick={applyImport}>
+                            Import {included.length} {included.length === 1 ? "item" : "items"}
                         </button>
                     </div>
                 </div>

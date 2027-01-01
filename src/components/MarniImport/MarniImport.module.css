@@ -1,3 +1,10 @@
+dialog[open]:has(> .ImportPanel),
+.ImportPanel,
+.Draft {
+    display: flex;
+    flex-direction: column;
+    min-height: 0;
+}
 .ImportPanel {
     min-width: 0;
     background: var(--surface);
@@ -7,7 +14,10 @@
     align-items: center;
     justify-content: space-between;
     gap: var(--space-5);
-    padding: 16px var(--space-6);
+    padding: 8px var(--space-6);
+}
+.ImportPanel:not(:has(.Draft)) .ImportIntro {
+    padding-block: 16px;
 }
 .ImportIntro > div {
     min-width: 0;
@@ -24,8 +34,12 @@
     line-height: 1.5;
 }
 .FileButton {
+    position: relative;
     flex: 0 0 auto;
     white-space: nowrap;
+}
+.FileButton[hidden] {
+    display: none;
 }
 .FileButton:has(input:disabled) {
     cursor: not-allowed;
@@ -67,32 +81,46 @@
     accent-color: var(--gold);
 }
 .Draft {
-    padding: 16px var(--space-6) 20px;
+    padding: 12px var(--space-6) 0;
     border-top: 1px solid var(--line);
 }
 .DraftMeta {
     display: grid;
     grid-template-columns: minmax(0, 1fr) 180px;
     gap: var(--space-4);
+    margin-bottom: 12px;
 }
-.ReviewNote {
-    margin: 14px 0 10px;
-    color: var(--muted);
-    font-size: var(--text-control);
+.Problems {
+    flex-shrink: 0;
+    margin: 0 0 8px;
+    color: var(--danger);
+    font-size: 12px;
     line-height: 1.5;
+    max-height: 54px;
+    overflow: auto;
+    scrollbar-width: thin;
+    overflow-wrap: anywhere;
 }
 .Items {
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    scrollbar-width: thin;
+    scroll-padding-block: 32px 4px;
     border-top: 1px solid var(--line);
 }
 .ItemsHeader,
 .Item {
     display: grid;
-    grid-template-columns: 40px minmax(180px, 1fr) 110px 64px;
+    grid-template-columns: 40px minmax(0, 1fr) 110px 132px;
     align-items: center;
     gap: var(--space-3);
     min-width: 0;
 }
 .ItemsHeader {
+    position: sticky;
+    top: 0;
+    z-index: 1;
+    background: var(--surface);
     padding: 6px 4px;
     border-bottom: 1px solid var(--line);
     color: var(--muted);
@@ -103,7 +131,7 @@
     text-align: right;
 }
 .Item {
-    padding: 6px 4px;
+    padding: 4px;
     border-bottom: 1px solid var(--row-line);
 }
 .Item:last-child {
@@ -118,6 +146,9 @@
     border: 1px solid var(--line-strong);
     border-radius: var(--control-radius);
     object-fit: cover;
+}
+.RowField {
+    position: relative;
 }
 .RowField > span {
     position: absolute;
@@ -144,19 +175,61 @@
     color: var(--warning);
     background: color-mix(in srgb, var(--warning) 14%, transparent);
 }
+.Skip {
+    justify-self: end;
+    color: var(--muted);
+    font-size: 11px;
+    font-weight: 500;
+}
 .Actions {
     display: flex;
+    align-items: center;
     justify-content: flex-end;
     flex-wrap: wrap;
     gap: var(--space-2);
-    margin-top: var(--space-4);
+    margin: 8px calc(-1 * var(--space-6)) 0;
+    padding: 12px var(--space-6);
+    border-top: 1px solid var(--line);
+    background: var(--sidebar);
+    color: var(--text-soft);
+    font-size: 12px;
+    font-variant-numeric: tabular-nums;
+}
+.Actions > div {
+    flex: 1;
+}
+.Actions strong {
+    color: var(--warning);
+    font-weight: 600;
+}
+@media (max-height: 520px) {
+    .ImportIntro {
+        padding-block: 4px;
+    }
+    .Draft {
+        padding-top: 8px;
+    }
+    .DraftMeta {
+        margin-bottom: 8px;
+    }
+    .Problems {
+        max-height: 36px;
+    }
+    .ItemsHeader {
+        display: none;
+    }
+    .Items {
+        scroll-padding-top: 4px;
+    }
+    .Actions {
+        margin-top: 4px;
+        padding-block: 8px;
+    }
 }
 @media (max-width: 760px) {
     .ImportIntro {
-        align-items: flex-start;
-        flex-direction: column;
-        gap: var(--space-4);
-        padding: var(--space-4);
+        gap: var(--space-3);
+        padding-inline: var(--space-4);
     }
     .Note,
     .Progress {
@@ -166,8 +239,19 @@
         margin-inline: var(--space-4);
     }
     .Draft {
-        padding: var(--space-4);
+        padding-inline: var(--space-4);
     }
+    .Actions {
+        margin-inline: calc(-1 * var(--space-4));
+        padding-inline: var(--space-4);
+    }
+    .ItemsHeader,
+    .Item {
+        grid-template-columns: 40px minmax(0, 1fr) 88px 106px;
+        gap: 8px;
+    }
+}
+@media (max-width: 540px) {
     .DraftMeta {
         grid-template-columns: minmax(0, 1fr);
     }
