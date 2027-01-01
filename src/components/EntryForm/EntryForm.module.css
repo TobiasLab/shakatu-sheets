@@ -124,6 +124,11 @@
     color: var(--text);
     font-weight: 500;
 }
+.EmptySelection {
+    align-self: center;
+    color: var(--muted);
+    text-align: center;
+}
 .Form {
     display: grid;
     align-content: start;
@@ -177,6 +182,16 @@
     gap: var(--space-3);
     align-items: start;
 }
+.PriceSource {
+    display: block;
+    margin-top: 6px;
+    font-size: 11px;
+    font-weight: 500;
+    color: var(--muted);
+}
+.PriceSource[data-fallback="true"] {
+    color: var(--warning);
+}
 .QuantityControl {
     min-width: 0;
 }
@@ -227,6 +242,19 @@
     color: var(--text-soft);
     font-size: 13px;
     font-variant-numeric: tabular-nums;
+}
+.LineValue strong {
+    color: var(--text-strong);
+    font-weight: 600;
+}
+.EntryPanel[data-mode="expense"] .LineValue {
+    color: var(--muted);
+    font-size: 12px;
+}
+.EntryPanel[data-mode="expense"] .LineValue strong {
+    margin-left: 6px;
+    font-size: 16px;
+    color: var(--negative);
 }
 .Submit :global(.button) {
     gap: 10px;

@@ -1,5 +1,5 @@
-import { type Dispatch, type FormEvent, useEffect, useMemo, useState } from "react";
-import { type DropTemplate, getGrindSpot, getGrindSpotDrops, getMarketItemIds } from "../data/grindSpots";
+import { type Dispatch, type FormEvent, useMemo } from "react";
+import { type DropTemplate, getGrindSpot, getGrindSpotDrops } from "../data/grindSpots";
 import { type GeneralItem, withGeneralItems } from "../domain/itemLists";
 import {
     createEntry,
@@ -22,47 +22,18 @@ export function useLiveSession(
         () => withGeneralItems(getGrindSpotDrops(session.grindSpotId), generalItems),
         [session.grindSpotId, generalItems],
     );
-    const marketItemIds = getMarketItemIds(session.grindSpotId);
-    const [selectedDrop, setSelectedDrop] = useState<DropTemplate>(spot.trash);
-    const [quantity, setQuantity] = useState("1");
-    const [unitPrice, setUnitPrice] = useState(String(spot.trash.unitPrice));
-    const [customName, setCustomName] = useState("");
-    const [valuation, setValuation] = useState<Valuation>("vendor");
     const market = useMarketPrices(databaseLoaded, session.region, session.grindSpotId);
-
-    useEffect(() => {
-        if (valuation === "expense" || market.marketPrices === null || selectedDrop.marketItemId === undefined) return;
-        const snapshot = market.marketPrices.find((price) => price.itemId === selectedDrop.marketItemId);
-        setUnitPrice(snapshot ? String(snapshot.basePrice) : "");
-    }, [market.marketPrices, selectedDrop, valuation]);
-
-    useEffect(() => {
-        setSelectedDrop(spot.trash);
-        setQuantity("1");
-        setUnitPrice(spot.trash.unitPrice === null ? "" : String(spot.trash.unitPrice));
-        setCustomName("");
-        setValuation(spot.trash.valuation);
-    }, [session.id, session.grindSpotId, spot.trash]);
-
     const spotEditable = session.status === "idle" && session.elapsedMs === 0 && session.entries.length === 0;
     const editingDisabled = !databaseLoaded || session.status === "finished";
 
     function dropPrice(drop: DropTemplate) {
-        return market.marketPrices?.find((price) => price.itemId === drop.marketItemId)?.basePrice ?? drop.unitPrice;
-    }
-
-    function chooseDrop(drop: DropTemplate) {
-        setSelectedDrop(drop);
-        setCustomName(drop.name);
-        setValuation(drop.valuation);
-        const price = dropPrice(drop);
-        setUnitPrice(price === null ? "" : String(price));
-        setQuantity("1");
+        const match = market.currentMarketPrices.find((price) => price.itemId === drop.marketItemId);
+        return { price: match?.basePrice ?? drop.unitPrice, region: match ? market.marketPriceRegion : null };
     }
 
     function changeRegion(region: SessionState["region"]) {
+        if (region === session.region) return;
         market.clearMarketPrices();
-        if (valuation !== "expense" && selectedDrop.marketItemId !== undefined) setUnitPrice("");
         dispatch({ type: "set-region", region });
     }
 
@@ -70,27 +41,22 @@ export function useLiveSession(
         dispatch({ type: "set-grind-spot", grindSpotId });
     }
 
-    function addEntry(event: FormEvent): string | null {
-        event.preventDefault();
+    function addEntry(name: string, quantity: number, unitPrice: number | null, valuation: Valuation): string | null {
         if (!databaseLoaded) return "Wait for your session to finish loading.";
         if (session.status === "finished") return "This session is finished. Start a new session to add entries.";
-        const name = customName.trim() || (valuation === "expense" ? "" : selectedDrop.name);
-        const parsedQuantity = Number(quantity);
-        const parsedPrice = Number(unitPrice);
         if (
             !name ||
-            unitPrice.trim() === "" ||
-            !Number.isSafeInteger(parsedQuantity) ||
-            parsedQuantity <= 0 ||
-            parsedPrice < 0 ||
-            !Number.isSafeInteger(parsedPrice)
+            unitPrice === null ||
+            !Number.isSafeInteger(quantity) ||
+            quantity <= 0 ||
+            unitPrice < 0 ||
+            !Number.isSafeInteger(unitPrice)
         )
             return "Enter a name, a positive whole quantity, and a whole silver price of 0 or more.";
-        const entry = createEntry(name, parsedQuantity, parsedPrice, valuation);
+        const entry = createEntry(name, quantity, unitPrice, valuation);
         if (!Number.isSafeInteger(mergedEntryQuantity(session.entries, entry)))
             return "The combined quantity is too large. This entry was not added.";
         dispatch({ type: "add-entry", entry });
-        setQuantity("1");
         return null;
     }
 
@@ -111,6 +77,7 @@ export function useLiveSession(
         if (!Number.isInteger(seconds) || seconds < 0 || seconds > 59) return;
         if (!Number.isSafeInteger(elapsedMs)) return;
         dispatch({ type: "set-elapsed", elapsedMs });
+        return elapsedMs;
     }
 
     return {
@@ -119,19 +86,8 @@ export function useLiveSession(
         databaseLoaded,
         spot,
         drops,
-        marketItemIds,
         editingDisabled,
         spotEditable,
-        selectedDrop,
-        quantity,
-        setQuantity,
-        unitPrice,
-        setUnitPrice,
-        customName,
-        setCustomName,
-        valuation,
-        setValuation,
-        chooseDrop,
         dropPrice,
         changeRegion,
         changeGrindSpot,
