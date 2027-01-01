@@ -49,6 +49,10 @@ function startOfDay(timestamp: number) {
 export function formatRelativeDay(timestamp: number, now = Date.now()) {
     const days = Math.round((startOfDay(now) - startOfDay(timestamp)) / 86_400_000);
     if (days >= 0 && days < 7) return relativeDayFormatter.format(-days, "day");
+    return formatCalendarDate(timestamp, now);
+}
+
+export function formatCalendarDate(timestamp: number, now = Date.now()) {
     return new Date(timestamp).getFullYear() === new Date(now).getFullYear()
         ? shortDateFormatter.format(timestamp)
         : longDateFormatter.format(timestamp);

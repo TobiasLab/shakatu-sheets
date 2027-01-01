@@ -6,23 +6,46 @@ import styles from "./History.module.css";
 export function SpotComparisons({
     spots,
     selectedSpotId,
+    expanded,
+    onExpandedChange,
     disabled,
     onSelect,
 }: {
     spots: SpotSummary[];
     selectedSpotId: string;
+    expanded: boolean | null;
+    onExpandedChange: (expanded: boolean) => void;
     disabled: boolean;
     onSelect: (id: string) => void;
 }) {
-    const bestRate = Math.max(0, ...spots.map((spot) => netPerHour(spot) ?? 0));
+    const open = expanded ?? spots.length <= 5;
+    const best = spots[0];
+    const bestRate = netPerHour(best);
+    const timedCount = best.sessionCount - best.zeroDurationCount;
     return (
-        <section className={styles.Comparisons} aria-label="Grind spot comparisons">
-            <div className={styles.ComparisonHeading}>
-                <h2>Grind spot comparisons</h2>
-                <span>
-                    {spots.length} {spots.length === 1 ? "spot" : "spots"}
-                </span>
-            </div>
+        <details
+            className={styles.Comparisons}
+            aria-label="Grind spot comparisons"
+            open={open}
+            onToggle={(event) => {
+                if (event.currentTarget.open !== open) onExpandedChange(event.currentTarget.open);
+            }}
+        >
+            <summary className={styles.ComparisonHeading}>
+                <h2>
+                    Compare {spots.length} grind {spots.length === 1 ? "spot" : "spots"}
+                </h2>
+                {bestRate === null ? (
+                    <span>No timed sessions</span>
+                ) : (
+                    <span>
+                        Best rate
+                        <strong title={grindSpotName(best.grindSpotId)}>{grindSpotName(best.grindSpotId)}</strong>
+                        <b style={silverStyle(bestRate)}>{formatSilver(bestRate, true)}/h</b>
+                        {timedCount} timed {timedCount === 1 ? "session" : "sessions"}
+                    </span>
+                )}
+            </summary>
             {/* biome-ignore lint/a11y/noNoninteractiveTabindex: Scrollable tables need keyboard access. */}
             <section className={styles.ComparisonScroll} aria-label="Spot earnings table" tabIndex={0}>
                 <table>
@@ -53,7 +76,7 @@ export function SpotComparisons({
                                     </th>
                                     <td>
                                         <span className={styles.Rate} style={silverStyle(rate)}>
-                                            {rate !== null && rate > 0 && bestRate > 0 && (
+                                            {rate !== null && rate > 0 && bestRate !== null && bestRate > 0 && (
                                                 <i
                                                     aria-hidden="true"
                                                     style={{ width: `${(rate / bestRate) * 100}%` }}
@@ -76,6 +99,6 @@ export function SpotComparisons({
                     </tbody>
                 </table>
             </section>
-        </section>
+        </details>
     );
 }

@@ -1,5 +1,7 @@
-import { type Dispatch, memo, type SetStateAction } from "react";
-import { findRecordedDrop, getDropIcon } from "../../data/grindSpots";
+import { type Dispatch, memo, type SetStateAction, useEffect, useState } from "react";
+import { loadPriceHistory } from "../../api/tauri";
+import { Feedback } from "../../components/Feedback/Feedback";
+import { findRecordedDrop, getDropIcon, getMarketItemIds, grindSpots } from "../../data/grindSpots";
 import {
     analyticsSummary,
     type ConsistencyView,
@@ -7,17 +9,18 @@ import {
     cumulativeNet,
     type HistoryAnalytics,
     itemRates,
-    type PriceImport,
     priceHistory,
+    repricedValues,
     sessionRates,
-    todayValues,
 } from "../../domain/analytics";
-import { formatSignedSilver, formatSilver, silverStyle } from "../../format";
+import type { SessionState } from "../../domain/session";
+import { formatSignedSilver, formatSilver, formatTimestamp, silverStyle } from "../../format";
 import { Calendar, type CalendarView } from "./Calendar";
 import { type ClosedSections, Collapsible } from "./Collapsible";
 import { Consistency } from "./Consistency";
 import { CumulativeChart } from "./CumulativeChart";
 import styles from "./HistoryAnalytics.module.css";
+import { historyDateRange } from "./HistoryDates";
 import { formatChange, MarketPrices } from "./MarketPrices";
 import { PacingChart } from "./PacingChart";
 import { RareDrops } from "./RareDrops";
@@ -35,7 +38,7 @@ function silverRate(rate: number | null) {
 export const HistoryAnalyticsPanel = memo(function HistoryAnalyticsPanel({
     analytics,
     grindSpotId,
-    prices,
+    region,
     consistencyView,
     onConsistencyViewChange,
     calendarView,
@@ -45,9 +48,7 @@ export const HistoryAnalyticsPanel = memo(function HistoryAnalyticsPanel({
 }: {
     analytics: HistoryAnalytics;
     grindSpotId: string | null;
-    // Imported prices of the market items of the spot and its recorded loot in the filtered region; null without one spot
-    // and one region.
-    prices: PriceImport[] | null;
+    region: SessionState["region"] | null;
     consistencyView: ConsistencyView;
     onConsistencyViewChange: (view: ConsistencyView) => void;
     calendarView: CalendarView;
@@ -61,32 +62,54 @@ export const HistoryAnalyticsPanel = memo(function HistoryAnalyticsPanel({
     const cost = consumableCost(analytics);
     const expenseRate = cost.perHour === null ? null : -cost.perHour;
     const recordedRate = (summary.baseRate ?? 0) + (summary.rareRate ?? 0);
-    let today: ReturnType<typeof todayValues> = null;
-    if (grindSpotId !== null && prices !== null && prices.length > 0) {
+    const [pricing, setPricing] = useState<{
+        history: ReturnType<typeof priceHistory>;
+        repriced: ReturnType<typeof repricedValues>;
+    } | null>(null);
+    const [priceError, setPriceError] = useState("");
+    const [priceAttempt, setPriceAttempt] = useState(0);
+    const hasTime = points.length > 0;
+
+    // The panel is keyed by the analytics read. Delayed prices and price retries belong only to that result.
+    useEffect(() => {
+        if (!hasTime || !region || !grindSpotId || !grindSpots.some((spot) => spot.id === grindSpotId)) return;
+        let current = true;
+        // Recorded loot can include items a patch has since removed from the spot.
         const marketItemIds = new Map<string, number>();
         for (const { name } of analytics.items) {
             const itemId = findRecordedDrop(grindSpotId, name)?.marketItemId;
             if (itemId !== undefined) marketItemIds.set(name, itemId);
         }
-        const latest = new Map(
-            [...priceHistory(prices)].map(([itemId, history]) => [itemId, history.latest.basePrice]),
-        );
-        today = todayValues(analytics, marketItemIds, latest);
-        // Without loot that has a market price, today's values equal the recorded ones and add nothing.
-        if (today?.pricedItems === 0) today = null;
-    }
-    if (points.length === 0) {
+        const ids = new Set([...getMarketItemIds(grindSpotId), ...marketItemIds.values()]);
+        loadPriceHistory(region, [...ids])
+            .then((imports) => {
+                if (!current) return;
+                const history = priceHistory(imports);
+                const values = repricedValues(analytics, marketItemIds, history);
+                setPricing({ history, repriced: values?.importedAt.size ? values : null });
+            })
+            .catch((error) => {
+                if (current) setPriceError(String(error));
+            });
+        return () => {
+            current = false;
+        };
+    }, [region, grindSpotId, analytics, hasTime, priceAttempt]);
+
+    if (!hasTime) {
         return (
             <section className={styles.Analytics} aria-label="Analytics">
                 <p className={styles.Hint}>No sessions with tracked time match these filters.</p>
             </section>
         );
     }
+    const repriced = pricing?.repriced;
+    const importedAt = repriced ? [...repriced.importedAt.values()] : [];
     return (
         <section className={styles.Analytics} aria-label="Analytics">
             <div className={styles.Readouts}>
                 <div>
-                    <span>Base silver / hour</span>
+                    <span>Base after costs</span>
                     <strong style={silverStyle(summary.baseRate)}>{silverRate(summary.baseRate)}</strong>
                 </div>
                 <div>
@@ -98,27 +121,43 @@ export const HistoryAnalyticsPanel = memo(function HistoryAnalyticsPanel({
                     <strong>{summary.rareShare === null ? "—" : shareFormatter.format(summary.rareShare)}</strong>
                 </div>
                 <div>
-                    <span>Consumables / hour</span>
+                    <span>Costs / hour</span>
                     <strong style={silverStyle(expenseRate)}>
                         {expenseRate === null ? "—" : `${formatSilver(expenseRate, true)}/h`}
                     </strong>
                     {cost.shareOfLoot !== null && <small>{shareFormatter.format(cost.shareOfLoot)} of loot</small>}
                 </div>
-                {today && (
+                {repriced && region && (
                     <div>
-                        <span>Net / hour at today's prices</span>
-                        <strong style={silverStyle(today.netRate)}>{silverRate(today.netRate)}</strong>
-                        {recordedRate > 0 && (
-                            <small>{formatChange(today.netRate / recordedRate - 1)} vs recorded</small>
-                        )}
+                        <span>Net / h at saved {region.toUpperCase()} prices</span>
+                        <strong style={silverStyle(repriced.netRate)}>{silverRate(repriced.netRate)}</strong>
+                        <small>
+                            {historyDateRange(Math.min(...importedAt), Math.max(...importedAt))}
+                            {recordedRate > 0 && ` · ${formatChange(repriced.netRate / recordedRate - 1)} vs recorded`}
+                        </small>
                     </div>
                 )}
             </div>
-            <SessionRateChart
-                points={points}
-                average={(summary.baseRate ?? 0) + (summary.rareRate ?? 0)}
-                showSpot={grindSpotId === null}
-            />
+            {priceError && (
+                <Feedback
+                    tone="error"
+                    action={
+                        <button
+                            type="button"
+                            className="button"
+                            onClick={() => {
+                                setPriceError("");
+                                setPriceAttempt((attempt) => attempt + 1);
+                            }}
+                        >
+                            Retry prices
+                        </button>
+                    }
+                >
+                    Could not load saved {region?.toUpperCase()} prices. {priceError}
+                </Feedback>
+            )}
+            <SessionRateChart points={points} average={recordedRate} showSpot={grindSpotId === null} />
             <CumulativeChart points={cumulativeNet(analytics)} showSpot={grindSpotId === null} />
             <Consistency analytics={analytics} view={consistencyView} onViewChange={onConsistencyViewChange} />
             <Calendar analytics={analytics} view={calendarView} onViewChange={onCalendarViewChange} />
@@ -143,14 +182,15 @@ export const HistoryAnalyticsPanel = memo(function HistoryAnalyticsPanel({
                                             <th scope="col">Per hour</th>
                                             <th scope="col">Session range</th>
                                             <th scope="col">Sessions</th>
-                                            <th scope="col">Silver / hour</th>
-                                            {today && <th scope="col">Today / hour</th>}
+                                            <th scope="col">Recorded / h</th>
+                                            {repriced && <th scope="col">Repriced / h</th>}
                                             <th scope="col">Share</th>
                                         </tr>
                                     </thead>
                                     <tbody>
                                         {items.map((item) => {
                                             const icon = getDropIcon(grindSpotId, item.name);
+                                            const fetchedAt = repriced?.importedAt.get(item.name);
                                             return (
                                                 <tr key={item.name}>
                                                     <th scope="row">
@@ -173,8 +213,16 @@ export const HistoryAnalyticsPanel = memo(function HistoryAnalyticsPanel({
                                                         {item.sessionCount} / {item.timedSessionCount}
                                                     </td>
                                                     <td>{formatSignedSilver(item.silverPerHour)}/h</td>
-                                                    {today && (
-                                                        <td>{silverRate(today.itemPerHour.get(item.name) ?? null)}</td>
+                                                    {repriced && (
+                                                        <td
+                                                            title={
+                                                                fetchedAt === undefined
+                                                                    ? "Recorded value"
+                                                                    : `Price saved ${formatTimestamp(fetchedAt)}`
+                                                            }
+                                                        >
+                                                            {silverRate(repriced.itemPerHour.get(item.name) ?? null)}
+                                                        </td>
                                                     )}
                                                     <td>{shareFormatter.format(item.share)}</td>
                                                 </tr>
@@ -185,10 +233,11 @@ export const HistoryAnalyticsPanel = memo(function HistoryAnalyticsPanel({
                             </section>
                         </Collapsible>
                     )}
-                    {prices && (
+                    {pricing && region && (
                         <MarketPrices
                             grindSpotId={grindSpotId}
-                            imports={prices}
+                            history={pricing.history}
+                            region={region}
                             closed={closed}
                             onClosedChange={onClosedChange}
                         />

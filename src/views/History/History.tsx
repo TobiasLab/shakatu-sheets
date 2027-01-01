@@ -8,15 +8,13 @@ import {
     listFinishedSessions,
     loadGarmothSettings,
     loadHistoryAnalytics,
-    loadPriceHistory,
     loadSessionTrend,
-    type MarketPriceSnapshot,
     resolveGarmothUpload,
 } from "../../api/tauri";
 import { EmptyState, Feedback } from "../../components/Feedback/Feedback";
 import { Icon } from "../../components/Icon/Icon";
 import { SelectionButton } from "../../components/SelectionButton/SelectionButton";
-import { findRecordedDrop, getMarketItemIds, grindSpotName, grindSpots } from "../../data/grindSpots";
+import { grindSpotName, grindSpots } from "../../data/grindSpots";
 import type { ConsistencyView, HistoryAnalytics } from "../../domain/analytics";
 import { historyDateBoundary, netPerHour, rankSpots, summarizeHistory } from "../../domain/history";
 import { calculateTotals, type SessionState } from "../../domain/session";
@@ -39,13 +37,22 @@ function localDateOffset(days: number) {
     return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`;
 }
 
+function dateScope(from: string, through: string) {
+    if (from && through) return from === through ? from : `${from} – ${through}`;
+    if (from) return `From ${from}`;
+    if (through) return `Through ${through}`;
+    return "All dates";
+}
+
 export function HistoryView({
     initialRegion,
     databaseLoaded,
     databaseStatus,
+    pendingFinish,
     onReopen,
     onOpenSettings,
     onSessionCorrected,
+    onSessionDeleted,
     trendView,
     onTrendViewChange,
 }: {
@@ -54,22 +61,23 @@ export function HistoryView({
     initialRegion: "eu" | "na";
     databaseLoaded: boolean;
     databaseStatus: DatabaseStatus;
+    pendingFinish: boolean;
     onReopen: (id: string) => Promise<void>;
     onOpenSettings: () => void;
     onSessionCorrected: (session: SessionState) => void;
+    onSessionDeleted: (id: string) => void;
 }) {
-    const [records, setRecords] = useState<FinishedSessionRecord[] | null>(null);
-    const [history, setHistory] = useState<HistoryResult | null>(null);
+    const [page, setPage] = useState<{ scope: string; result: HistoryResult | null; error: string } | null>(null);
     const [mode, setMode] = useState<"sessions" | "analytics">("sessions");
-    // null while loading.
-    // The spot travels with its result, so a filter change never draws one spot's data under another's name.
-    const [analytics, setAnalytics] = useState<{
+    const [charts, setCharts] = useState<{
+        scope: string;
+        requestId: number;
         result: HistoryAnalytics | null;
         error: string;
-        grindSpotId: string | null;
-        prices: MarketPriceSnapshot[] | null;
         Panel: typeof HistoryAnalyticsPanel | null;
     } | null>(null);
+    const [comparisonsExpanded, setComparisonsExpanded] = useState<boolean | null>(null);
+    const [filtersHidden, setFiltersHidden] = useState(false);
     // Kept here rather than in the panel, which unmounts while analytics reload.
     const [consistencyView, setConsistencyView] = useState<ConsistencyView>("total");
     const [calendarView, setCalendarView] = useState<CalendarView>("time");
@@ -82,7 +90,6 @@ export function HistoryView({
     const [offset, setOffset] = useState(0);
     const [loading, setLoading] = useState(false);
     const [selectedId, setSelectedId] = useState<string | null>(null);
-    const [error, setError] = useState("");
     const [reopenError, setReopenError] = useState("");
     const [reopening, setReopening] = useState(false);
     const [deletingId, setDeletingId] = useState<string | null>(null);
@@ -108,6 +115,7 @@ export function HistoryView({
     const [garmothSettingsLoaded, setGarmothSettingsLoaded] = useState(false);
     const [trend, setTrend] = useState<({ sessionId: string } & SessionTrendData) | null>(null);
     const reloadButton = useRef<HTMLButtonElement>(null);
+    const filterBar = useRef<HTMLFieldSetElement>(null);
     const spotFilter = useRef<HTMLSelectElement>(null);
     const historySelectButtons = useRef(new Map<string, HTMLButtonElement>());
     const historyDeleteButtons = useRef(new Map<string, HTMLButtonElement>());
@@ -116,6 +124,21 @@ export function HistoryView({
     const previousButton = useRef<HTMLButtonElement>(null);
     const nextButton = useRef<HTMLButtonElement>(null);
     const pageFocus = useRef<"previous" | "next" | null>(null);
+
+    // Hide earlier results immediately, including while the next read waits for a session save.
+    const scope = JSON.stringify([region, grindSpotFilter, fromDate, toDate]);
+    const history = page?.scope === scope ? page.result : null;
+    const error = page?.scope === scope ? page.error : "";
+    const records = history?.records ?? (error ? [] : null);
+    const analytics = charts?.scope === scope ? charts : null;
+
+    function updateRecords(change: (records: FinishedSessionRecord[]) => FinishedSessionRecord[]) {
+        setPage((current) =>
+            current?.result && current.scope === scope
+                ? { ...current, result: { ...current.result, records: change(current.result.records) } }
+                : current,
+        );
+    }
 
     function historyFilters() {
         const finishedFromMs = historyDateBoundary(fromDate);
@@ -135,18 +158,15 @@ export function HistoryView({
         const requestId = ++historyRequestId.current;
         setLoading(true);
         if (showLoading) {
-            setRecords(null);
-            setHistory(null);
+            setPage(null);
             setDeleteError("");
             setDeleteMessage("");
         }
-        setError("");
         try {
             const result = await listFinishedSessions({ ...historyFilters(), offset, limit: 20 });
             const finished = result.records;
             if (requestId !== historyRequestId.current) return "";
-            setRecords(finished);
-            setHistory(result);
+            setPage({ scope, result, error: "" });
             setSelectedId((current) =>
                 finished.some((record) => record.session.id === current) ? current : (finished[0]?.session.id ?? null),
             );
@@ -154,9 +174,7 @@ export function HistoryView({
         } catch (loadError) {
             if (requestId !== historyRequestId.current) return "";
             const detail = String(loadError);
-            if (showLoading) setRecords([]);
-            setHistory(null);
-            setError(detail);
+            setPage({ scope, result: null, error: detail });
             return detail;
         } finally {
             if (requestId === historyRequestId.current) setLoading(false);
@@ -170,44 +188,25 @@ export function HistoryView({
         return () => {
             historyRequestId.current += 1;
         };
-    }, [databaseLoaded, waitingForSave, region, fromDate, toDate, grindSpotFilter, offset]);
+    }, [databaseLoaded, waitingForSave, pendingFinish, scope, offset]);
 
     // Analytics have their own request order and error, so switching views or a failed read leaves the page alone.
     async function loadAnalytics() {
         const requestId = ++analyticsRequestId.current;
-        setAnalytics(null);
+        setCharts(null);
         try {
-            const filters = historyFilters();
-            const { grindSpotId, region } = filters;
-            // Prices are per region and per known spot (an unknown spot ID would fall back to another spot's items).
-            // They are extra: a failed price read leaves the rest of the analytics.
-            const knownSpot = grindSpots.some((spot) => spot.id === grindSpotId);
-            const analyticsLoad = loadHistoryAnalytics({ ...filters, rareMinUnitValue: SPIKE_MIN_UNIT_VALUE });
             // The panel's code loads with its first data, so startup does not parse it. A lazy component would add React's
             // 300 ms Suspense throttle to the first open.
-            const [result, prices, { HistoryAnalyticsPanel: Panel }] = await Promise.all([
-                analyticsLoad,
-                grindSpotId !== null && region !== null && knownSpot
-                    ? analyticsLoad
-                          .then(({ items }) => {
-                              // Recorded loot can include items a patch has since removed from the spot.
-                              const recorded = items.flatMap(
-                                  ({ name }) => findRecordedDrop(grindSpotId, name)?.marketItemId ?? [],
-                              );
-                              return loadPriceHistory(region, [
-                                  ...new Set([...getMarketItemIds(grindSpotId), ...recorded]),
-                              ]);
-                          })
-                          .catch(() => null)
-                    : null,
+            const [result, { HistoryAnalyticsPanel: Panel }] = await Promise.all([
+                loadHistoryAnalytics({ ...historyFilters(), rareMinUnitValue: SPIKE_MIN_UNIT_VALUE }),
                 import("./HistoryAnalytics"),
             ]);
             if (requestId === analyticsRequestId.current) {
-                setAnalytics({ result, error: "", grindSpotId, prices, Panel });
+                setCharts({ scope, requestId, result, error: "", Panel });
             }
         } catch (loadError) {
             if (requestId === analyticsRequestId.current) {
-                setAnalytics({ result: null, error: String(loadError), grindSpotId: null, prices: null, Panel: null });
+                setCharts({ scope, requestId, result: null, error: String(loadError), Panel: null });
             }
         }
     }
@@ -217,7 +216,16 @@ export function HistoryView({
         return () => {
             analyticsRequestId.current += 1;
         };
-    }, [databaseLoaded, waitingForSave, mode, region, fromDate, toDate, grindSpotFilter]);
+    }, [databaseLoaded, waitingForSave, pendingFinish, mode, scope]);
+
+    useEffect(() => {
+        if (!filterBar.current) return;
+        const observer = new IntersectionObserver(([entry]) => setFiltersHidden(!entry.isIntersecting), {
+            root: document.getElementById("workspace"),
+        });
+        observer.observe(filterBar.current);
+        return () => observer.disconnect();
+    }, []);
 
     useEffect(() => {
         if (databaseLoaded) {
@@ -241,8 +249,11 @@ export function HistoryView({
         grindSpotFilter === "all" ? null : grindSpotFilter,
     );
     const trackedMs = historyTotals.elapsedMs;
+    const timedCount = historyTotals.sessionCount - historyTotals.zeroDurationCount;
     const historyRate = netPerHour(historyTotals);
     const comparisonSpots = rankSpots(history?.spotSummaries ?? []);
+    const scopeCount = analytics?.result?.sessions.length ?? historyTotals.sessionCount;
+    const scopeSpot = grindSpotFilter === "all" ? "All grind spots" : grindSpotName(grindSpotFilter);
     const selected = pageRecords.find((record) => record.session.id === selectedId) ?? pageRecords[0];
     const selectedTotals = selected ? calculateTotals(selected.session.entries, selected.session.elapsedMs) : null;
     const selectedRate = selected?.session.elapsedMs && selectedTotals ? selectedTotals.netPerHour : null;
@@ -382,7 +393,8 @@ export function HistoryView({
         setDeleteMessage("");
         try {
             await deleteFinishedSession(record.session.id);
-            setRecords((current) => current?.filter((candidate) => candidate.session.id !== record.session.id) ?? null);
+            onSessionDeleted(record.session.id);
+            updateRecords((current) => current.filter((candidate) => candidate.session.id !== record.session.id));
             if (deletingSelected) {
                 setSelectedId(nextFocusId);
                 setReopenError("");
@@ -410,11 +422,10 @@ export function HistoryView({
         setUploadError("");
         try {
             const status = await resolveGarmothUpload(sessionId, uploaded);
-            setRecords(
-                (current) =>
-                    current?.map((record) =>
-                        record.session.id === sessionId ? { ...record, garmothUploadStatus: status } : record,
-                    ) ?? null,
+            updateRecords((current) =>
+                current.map((record) =>
+                    record.session.id === sessionId ? { ...record, garmothUploadStatus: status } : record,
+                ),
             );
             setUploadMessage(
                 status === null
@@ -469,8 +480,7 @@ export function HistoryView({
                                 type="button"
                                 aria-pressed={mode === value}
                                 onClick={() => {
-                                    // A kept result may be for other filters; the view shows it loading instead.
-                                    if (value === "analytics" && mode !== "analytics") setAnalytics(null);
+                                    if (value === "analytics" && mode !== "analytics") setCharts(null);
                                     setMode(value);
                                 }}
                             >
@@ -492,7 +502,12 @@ export function HistoryView({
                     Reload
                 </button>
             </header>
-            <fieldset className={styles.FilterBar} aria-label="Filters" disabled={!databaseLoaded || actionBusy}>
+            <fieldset
+                ref={filterBar}
+                className={styles.FilterBar}
+                aria-label="Filters"
+                disabled={!databaseLoaded || actionBusy}
+            >
                 <fieldset className="segmented" aria-label="Recorded region">
                     {(["all", "eu", "na"] as const).map((value) => (
                         <button
@@ -592,6 +607,47 @@ export function HistoryView({
                     </button>
                 )}
             </fieldset>
+            <div className={styles.ScopeAnchor}>
+                {mode === "analytics" && filtersHidden && (
+                    <section className={styles.Scope} aria-label="Analytics filters">
+                        <span>{region === "all" ? "All regions" : region.toUpperCase()}</span>
+                        <strong title={scopeSpot}>{scopeSpot}</strong>
+                        {scopeCount > 0 && (
+                            <span>
+                                {scopeCount} {scopeCount === 1 ? "session" : "sessions"} ·
+                            </span>
+                        )}
+                        <span>{dateScope(fromDate, toDate)}</span>
+                        <button
+                            type="button"
+                            className="button subtle"
+                            onClick={() => {
+                                document.getElementById("workspace")?.scrollTo(0, 0);
+                                spotFilter.current?.focus({ preventScroll: true });
+                            }}
+                        >
+                            Edit filters <span aria-hidden="true">↑</span>
+                        </button>
+                    </section>
+                )}
+            </div>
+            {mode === "analytics" && error && !dateError && (
+                <Feedback
+                    tone="error"
+                    action={
+                        <button
+                            className="button"
+                            type="button"
+                            disabled={loading || actionBusy}
+                            onClick={() => void loadHistory()}
+                        >
+                            Retry overview
+                        </button>
+                    }
+                >
+                    Could not load the overview. {error}
+                </Feedback>
+            )}
             {history && !error && historyTotals.sessionCount > 0 && (
                 <section className={styles.Overview} aria-label="Filtered history summary">
                     <div>
@@ -612,7 +668,7 @@ export function HistoryView({
                         </strong>
                         {historyTotals.zeroDurationCount > 0 && (
                             <span className={styles.TimedCount}>
-                                {historyTotals.sessionCount - historyTotals.zeroDurationCount} timed sessions
+                                {timedCount} timed {timedCount === 1 ? "session" : "sessions"}
                             </span>
                         )}
                     </div>
@@ -622,6 +678,8 @@ export function HistoryView({
                 <SpotComparisons
                     spots={comparisonSpots}
                     selectedSpotId={grindSpotFilter}
+                    expanded={comparisonsExpanded}
+                    onExpandedChange={setComparisonsExpanded}
                     disabled={actionBusy || loading}
                     onSelect={selectSpot}
                 />
@@ -652,9 +710,10 @@ export function HistoryView({
                     emptyHistory
                 ) : (
                     <analytics.Panel
+                        key={analytics.requestId}
                         analytics={analytics.result}
-                        grindSpotId={analytics.grindSpotId}
-                        prices={analytics.prices}
+                        grindSpotId={grindSpotFilter === "all" ? null : grindSpotFilter}
+                        region={region === "all" ? null : region}
                         consistencyView={consistencyView}
                         onConsistencyViewChange={setConsistencyView}
                         calendarView={calendarView}
@@ -904,11 +963,11 @@ export function HistoryView({
                                         {/* One line in the app's usual "a · b" form; the non-breaking space keeps each dot with the item before it. */}
                                         {[
                                             uploadCharacter?.name,
-                                            `${uploadPreview.input.minutes} minutes`,
+                                            `${uploadPreview.input.minutes} ${uploadPreview.input.minutes === 1 ? "minute" : "minutes"}`,
                                             `${formatSilver(uploadPreview.input.total, true)} total`,
                                             `${formatSilver(uploadPreview.input.hourly, true)}/h`,
-                                            `${uploadPreview.mappedDropCount} recorded drops`,
-                                            `${uploadPreview.consumableCount} consumables`,
+                                            `${uploadPreview.mappedDropCount} recorded ${uploadPreview.mappedDropCount === 1 ? "drop" : "drops"}`,
+                                            `${uploadPreview.consumableCount} ${uploadPreview.consumableCount === 1 ? "consumable" : "consumables"}`,
                                         ]
                                             .filter(Boolean)
                                             .join("\u00a0· ")}
@@ -956,23 +1015,22 @@ export function HistoryView({
                     onBusy={setUploading}
                     onClose={() => {
                         setUploadReview(null);
-                        requestAnimationFrame(() => (uploadButton.current ?? reloadButton.current)?.focus());
+                        requestAnimationFrame(() =>
+                            (uploadButton.current ?? onGarmothButton.current ?? reloadButton.current)?.focus(),
+                        );
                     }}
                     onResult={(result) => {
-                        setRecords(
-                            (current) =>
-                                current?.map((record) =>
-                                    record.session.id === uploadReview.session.id
-                                        ? {
-                                              ...record,
-                                              session: result.savedSession ?? record.session,
-                                              garmothUploadStatus:
-                                                  result.status === "failed"
-                                                      ? record.garmothUploadStatus
-                                                      : result.status,
-                                          }
-                                        : record,
-                                ) ?? null,
+                        updateRecords((current) =>
+                            current.map((record) =>
+                                record.session.id === uploadReview.session.id
+                                    ? {
+                                          ...record,
+                                          session: result.savedSession ?? record.session,
+                                          garmothUploadStatus:
+                                              result.status === "failed" ? record.garmothUploadStatus : result.status,
+                                      }
+                                    : record,
+                            ),
                         );
                         if (result.savedSession) onSessionCorrected(result.savedSession);
                         if (result.status === "success") setUploadMessage(result.message);

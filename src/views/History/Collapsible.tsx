@@ -9,12 +9,14 @@ export type ClosedSections = ReadonlySet<CollapsibleSection>;
 export function Collapsible({
     section,
     title,
+    caption,
     closed,
     onClosedChange,
     children,
 }: {
     section: CollapsibleSection;
     title: string;
+    caption?: string;
     closed: ClosedSections;
     onClosedChange: Dispatch<SetStateAction<ClosedSections>>;
     children: ReactNode;
@@ -37,6 +39,7 @@ export function Collapsible({
         >
             <summary>
                 <h2>{title}</h2>
+                {caption && <span>{caption}</span>}
             </summary>
             {children}
         </details>

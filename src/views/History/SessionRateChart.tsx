@@ -2,6 +2,7 @@ import { type KeyboardEvent, memo, type PointerEvent, useState } from "react";
 import { grindSpotName } from "../../data/grindSpots";
 import { formatSignedSilver, formatTimestamp, silverStyle } from "../../format";
 import styles from "./HistoryAnalytics.module.css";
+import { DateAxis } from "./HistoryDates";
 
 type SessionRate = { id: string; grindSpotId: string; finishedAt: number; rate: number };
 // Time runs from the first session's completion over `span`; rates run from `low` to `high`. Both map to percentages.
@@ -41,6 +42,7 @@ export function SessionRateChart({
     if (points.length === 0) return null;
 
     const first = points[0].finishedAt;
+    const last = points[points.length - 1].finishedAt;
     // A loop rather than spreading every rate into Math.min, which has an argument limit.
     let lowest = points[0].rate;
     let highest = points[0].rate;
@@ -50,7 +52,7 @@ export function SessionRateChart({
     }
     const scale = {
         first,
-        span: points[points.length - 1].finishedAt - first,
+        span: last - first,
         low: Math.min(0, lowest),
         high: Math.max(1, highest),
     };
@@ -59,7 +61,10 @@ export function SessionRateChart({
     const active = activeIndex === null ? null : points[activeIndex];
     const describe = (point: SessionRate) =>
         `${formatSignedSilver(point.rate)}/h, ${showSpot ? `${grindSpotName(point.grindSpotId)}, ` : ""}${formatTimestamp(point.finishedAt)}`;
-    const summary = `Net per hour of ${points.length} ${points.length === 1 ? "session" : "sessions"} from ${formatTimestamp(first)} to ${formatTimestamp(points[points.length - 1].finishedAt)}, average ${formatSignedSilver(average)} per hour, lowest ${formatSignedSilver(lowest)}, highest ${formatSignedSilver(highest)}`;
+    const summary =
+        points.length === 1
+            ? `Net per hour of 1 session, ${describe(points[0])}`
+            : `Net per hour of ${points.length} sessions from ${formatTimestamp(first)} to ${formatTimestamp(last)}, average ${formatSignedSilver(average)} per hour, lowest ${formatSignedSilver(lowest)}, highest ${formatSignedSilver(highest)}`;
 
     function step(event: KeyboardEvent<HTMLDivElement>) {
         const last = points.length - 1;
@@ -111,9 +116,18 @@ export function SessionRateChart({
                         {showSpot && `${grindSpotName(active.grindSpotId)} · `}
                         {formatTimestamp(active.finishedAt)}
                     </span>
+                ) : points.length === 1 ? (
+                    <strong style={silverStyle(lowest)}>{formatSignedSilver(lowest)}/h</strong>
                 ) : (
                     <span>
                         Average <strong style={silverStyle(average)}>{formatSignedSilver(average)}/h</strong>
+                    </span>
+                )}
+                {!active && lowest !== highest && (
+                    <span className={styles.Range}>
+                        Range <strong style={silverStyle(lowest)}>{formatSignedSilver(lowest)}</strong>
+                        {" – "}
+                        <strong style={silverStyle(highest)}>{formatSignedSilver(highest)}/h</strong>
                     </span>
                 )}
             </figcaption>
@@ -139,6 +153,7 @@ export function SessionRateChart({
                     />
                 )}
             </div>
+            <DateAxis first={first} last={last} />
             {/* The arrow-key readout is only visual in the caption, so screen readers hear it here. */}
             <span className="sr-only" aria-live="polite">
                 {active ? describe(active) : ""}

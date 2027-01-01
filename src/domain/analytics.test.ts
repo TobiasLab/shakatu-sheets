@@ -12,9 +12,9 @@ import {
     rareDrops,
     rareItemStats,
     rateSpread,
+    repricedValues,
     sessionRates,
     spotConsistency,
-    todayValues,
 } from "./analytics";
 
 const HOUR_MS = 3_600_000;
@@ -245,19 +245,54 @@ describe("history analytics", () => {
     });
 
     it("values market loot at its latest price and keeps the recorded value of everything else", () => {
-        const today = todayValues(analytics, new Map([["Cloth", 7]]), new Map([[7, 200_000]]));
-        expect(today?.netRate).toBeCloseTo(219_000_000);
-        expect(today?.itemPerHour.get("Cloth")).toBeCloseTo(169_000_000);
-        expect(today?.itemPerHour.get("Necklace")).toBe(75_000_000);
-        expect(today?.pricedItems).toBe(1);
-        expect(todayValues({ ...analytics, sessions: [] }, new Map(), new Map())).toBeNull();
+        const imports = priceHistory([{ itemId: 7, basePrice: 200_000, fetchedAt: 100 }]);
+        const repriced = repricedValues(analytics, new Map([["Cloth", 7]]), imports);
+        expect(repriced?.netRate).toBeCloseTo(219_000_000);
+        expect(repriced?.itemPerHour.get("Cloth")).toBeCloseTo(169_000_000);
+        expect(repriced?.itemPerHour.get("Necklace")).toBe(75_000_000);
+        expect(repriced?.importedAt).toEqual(new Map([["Cloth", 100]]));
+        expect(repricedValues({ ...analytics, sessions: [] }, new Map(), new Map())).toBeNull();
         const vendorCloth = {
             ...analytics,
             items: analytics.items.map((item) => ({ ...item, marketQuantity: 0, marketValue: 0 })),
         };
-        const unchanged = todayValues(vendorCloth, new Map([["Cloth", 7]]), new Map([[7, 200_000]]));
-        expect(unchanged?.pricedItems).toBe(0);
+        const unchanged = repricedValues(vendorCloth, new Map([["Cloth", 7]]), imports);
+        expect(unchanged?.importedAt.size).toBe(0);
         expect(unchanged?.netRate).toBe(175_000_000);
+    });
+
+    it("dates only the latest imports actually used, even if the clock moved back", () => {
+        const prices = priceHistory([
+            { itemId: 7, basePrice: 900_000, fetchedAt: 900 },
+            { itemId: 7, basePrice: 200_000, fetchedAt: 100 },
+            { itemId: 8, basePrice: 510_000, fetchedAt: 200 },
+            { itemId: 9, basePrice: 300_000, fetchedAt: 300 },
+            { itemId: 10, basePrice: 100_000, fetchedAt: 400 },
+        ]);
+        const marketIds = new Map([
+            ["Cloth", 7],
+            ["Silk", 8],
+            ["Necklace", 9],
+            ["Missing", 11],
+        ]);
+        const mixed = {
+            ...analytics,
+            items: [
+                ...analytics.items,
+                { ...analytics.items[1], name: "Silk" },
+                { ...analytics.items[1], name: "Missing" },
+            ],
+        };
+        const repriced = repricedValues(mixed, marketIds, prices);
+        expect(repriced?.importedAt).toEqual(
+            new Map([
+                ["Cloth", 100],
+                ["Silk", 200],
+            ]),
+        );
+        expect(repriced?.itemPerHour.get("Cloth")).toBeCloseTo(169_000_000);
+        expect(repriced?.itemPerHour.get("Necklace")).toBe(75_000_000);
+        expect(repriced?.itemPerHour.get("Missing")).toBe(125_000_000);
     });
 
     it("follows each item's imported prices from the first to the latest", () => {
