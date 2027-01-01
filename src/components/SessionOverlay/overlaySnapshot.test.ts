@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { createEntry } from "../../domain/session";
-import { aggregateDrops, formatOverlaySilver } from "./overlaySnapshot";
+import { formatSilver } from "../../format";
+import { aggregateDrops } from "./overlaySnapshot";
 
 describe("overlay drops", () => {
     it("combines quantities across prices and sources while excluding expenses", () => {
@@ -22,14 +23,18 @@ describe("overlay silver formatting", () => {
     it.each([
         [300_990_000, "300.99M"],
         [-300_990_000, "−300.99M"],
-        [999_999, "999.99K"],
+        [999_999, "1M"],
+        [-999_999, "−1M"],
         [1_000_000, "1M"],
-        [1_239_000_000, "1.23B"],
-        [9_007_199_254_740_991, "9007.19T"],
+        [1_239_000_000, "1.24B"],
+        [1_375_538_970, "1.38B"],
+        [-1_375_538_970, "−1.38B"],
+        [(1_375_538_970 * 3_600_000) / 5_413_000, "914.82M"],
+        [9_007_199_254_740_991, "9007.2T"],
         [123, "123"],
         [0, "0"],
         [-0.001, "0"],
-    ])("keeps the unit and sign when shortening %s", (value, full) => {
-        expect(formatOverlaySilver(value)).toBe(full);
+    ])("rounds %s like the desk", (value, compact) => {
+        expect(formatSilver(value, true)).toBe(compact);
     });
 });

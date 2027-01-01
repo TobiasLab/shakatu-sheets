@@ -5,7 +5,7 @@ import { adjustSessionOverlay, sessionOverlayUsesLayerShell } from "../../api/se
 import { getGrindSpot } from "../../data/grindSpots";
 import { Icon } from "../Icon/Icon";
 import { OverlayPanel } from "./OverlayPanel";
-import { layoutWidths } from "./overlayLayouts";
+import { overlayWidth } from "./overlayLayouts";
 import { OVERLAY_READY, OVERLAY_STATE, OVERLAY_VISIBILITY_CHANGED, type OverlaySnapshot } from "./overlaySnapshot";
 import styles from "./SessionOverlay.module.css";
 import { useOverlayPlacement } from "./useOverlayPlacement";
@@ -82,23 +82,23 @@ export function SessionOverlay() {
         const { layout, options } = snapshot;
         const settings = JSON.stringify([layout, options]);
         const metrics = element.querySelector("section");
-        const items = element.querySelector("ul")?.childElementCount ?? 0;
+        const items = Number(element.querySelector("ul")?.dataset.dropCount ?? 0);
         const observer = new ResizeObserver(() => {
             const previous = fitted.current;
             const metricsHeight = metrics?.offsetHeight ?? 0;
             if (previous?.settings === settings) {
                 // Respect manual sizing. Recheck on native resize in case an earlier fit is still pending.
-                if (Math.abs(innerWidth - previous.width) > 1 || Math.abs(innerHeight - previous.height) > 1) return;
+                if (innerWidth !== previous.width || innerHeight !== previous.height) return;
                 if (previous.items === items && previous.metricsHeight === metricsHeight) return;
             }
-            const width = layoutWidths[layout];
+            const width = overlayWidth(layout, options);
             element.style.width = `${width}px`;
             element.classList.add(styles.Fitting);
             const height = Math.min(480, Math.max(64, Math.ceil(element.getBoundingClientRect().height)));
             element.classList.remove(styles.Fitting);
             element.style.removeProperty("width");
             fitted.current = { settings, items, metricsHeight, width, height };
-            if (Math.abs(innerWidth - width) <= 1 && Math.abs(innerHeight - height) <= 1) return;
+            if (innerWidth === width && innerHeight === height) return;
             void adjustSessionOverlay("fit", width, height).catch((error) => setError(String(error)));
         });
         observer.observe(element);
