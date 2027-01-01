@@ -50,9 +50,6 @@
     overflow-wrap: anywhere;
 }
 .Context {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 4px 12px;
     margin-top: 4px;
     overflow-wrap: anywhere;
     color: var(--muted);
@@ -133,6 +130,74 @@
     flex-shrink: 0;
     padding: 0 24px 12px;
 }
+.Review {
+    flex-shrink: 0;
+    padding: 10px 24px;
+    border-top: 1px solid var(--line);
+    color: var(--text-soft);
+    font-size: 12px;
+    font-variant-numeric: tabular-nums;
+}
+.Destination {
+    display: flex;
+    align-items: baseline;
+    gap: 16px;
+}
+.Destination > span:last-child {
+    display: flex;
+    gap: 4px;
+    margin-left: auto;
+    max-width: 36%;
+    color: var(--muted);
+    white-space: nowrap;
+}
+.Omission {
+    min-width: 0;
+}
+.Omission > div {
+    display: flex;
+    align-items: baseline;
+    gap: 4px;
+    white-space: nowrap;
+    min-width: 0;
+}
+.Omission strong {
+    margin-right: 4px;
+}
+.Destination strong,
+.LocalCosts strong {
+    color: var(--warning);
+    font-weight: 550;
+}
+.Destination > span:last-child span,
+.Omission span {
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+.Omissions {
+    min-width: 0;
+}
+.Omissions ul {
+    margin: 8px 0 0;
+    padding: 0 12px 0 20px;
+    max-height: min(112px, 16vh);
+    overflow: auto;
+    overscroll-behavior: contain;
+    overflow-wrap: anywhere;
+    line-height: 1.7;
+}
+.LocalCosts {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px 16px;
+}
+.LocalCosts:not(:empty) {
+    margin-top: 4px;
+}
+.LocalCosts b {
+    color: var(--negative);
+    font-weight: 550;
+}
 .Actions {
     display: flex;
     flex-shrink: 0;
@@ -149,7 +214,8 @@
         padding: 18px;
         gap: 16px;
     }
-    .Error {
+    .Error,
+    .Review {
         padding-inline: 18px;
     }
     .Actions {

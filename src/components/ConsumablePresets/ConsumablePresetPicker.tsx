@@ -2,7 +2,7 @@ import { useEffect, useId, useRef, useState } from "react";
 import type { SessionEntry, SessionState } from "../../domain/session";
 import dialogStyles from "../../views/LiveSession/LiveSession.module.css";
 import { DialogHeader } from "../Dialog/DialogHeader";
-import { ConsumablePresetSelection } from "./ConsumablePresetSelection";
+import { PresetOptions, useRegionalPresets } from "./ConsumablePresetSelection";
 
 export function ConsumablePresetPicker({
     session,
@@ -17,9 +17,12 @@ export function ConsumablePresetPicker({
     const titleId = useId();
     // The selection mounts per opening, so each opening starts without a previous choice.
     const [open, setOpen] = useState(false);
+    const regional = useRegionalPresets(session.region, !disabled);
     useEffect(() => {
         if (disabled) dialog.current?.close();
     }, [disabled]);
+    const empty = !regional.loading && !regional.loadError && regional.presets.length === 0;
+    if (!open && empty) return null;
     return (
         <>
             <button
@@ -37,7 +40,11 @@ export function ConsumablePresetPicker({
                 ref={dialog}
                 className={`${dialogStyles.ToolDialog} ${dialogStyles.NarrowDialog}`}
                 aria-labelledby={titleId}
-                onClose={() => setOpen(false)}
+                onClose={(event) => {
+                    setOpen(false);
+                    const next = event.currentTarget.nextElementSibling;
+                    if (empty && next instanceof HTMLButtonElement) next.focus();
+                }}
             >
                 <DialogHeader
                     titleId={titleId}
@@ -46,7 +53,8 @@ export function ConsumablePresetPicker({
                     onClose={() => dialog.current?.close()}
                 />
                 {open && (
-                    <ConsumablePresetSelection
+                    <PresetOptions
+                        {...regional}
                         session={session}
                         disabled={disabled}
                         onApply={(entries) => {
