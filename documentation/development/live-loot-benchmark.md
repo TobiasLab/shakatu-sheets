@@ -212,7 +212,7 @@ automatic recovery needs three frames, and scoring it on every recognized drop i
 Korean recordings this changed no recognition result, but a third frame that vetoes two unanimous ones would be withheld
 here and counted by the app. Events are processed in order. Each event is first matched against the library built from
 the earlier events, both as the Needs attention prefill (one crop) and as automatic recovery (every OCR frame and
-reading, with Auto allow on). Then a recognized event teaches its OCR label through the same crops and storage rules the
+reading, with automatic matching enabled). Then a recognized event teaches its OCR label through the same crops and storage rules the
 app uses. This treats every drop as confirmed, so it measures the matcher on real crops and how quickly labels become
 eligible. Real users only confirm unresolved drops, so it gives no expected recovery rate. The report scores prefills
 and automatic recoveries against the OCR labels. It also lists unresolved events with the suggestion they would receive,

@@ -54,8 +54,8 @@ on **Learn from my corrections** in **Settings → Self-improvement**.
 - Each correction you confirm in **Needs attention** teaches item names and quantities separately, so learning
   Black Stone ×6 also helps with Black Stone ×9.
 - Learned suggestions prefill the correction form and are marked **Suggested**. Nothing is added until you confirm it.
-- The optional **Auto allow** setting resolves drops that ordinary OCR could not, but only when learned examples agree
-  across at least three frames and nothing conflicts.
+- **Add matching drops automatically** can recover drops when OCR is uncertain. Each label needs at least four
+  examples, agreement across at least three frames and no conflicting evidence.
 - Examples are small text crops stored on your device. You can inspect or delete them one by one, or reset everything.
 
 ![Needs attention with a learned suggestion: the saved capture, the text crops kept for learning, and a suggested item and quantity](documentation/screenshots/needs-attention.png)
@@ -79,7 +79,8 @@ on **Learn from my corrections** in **Settings → Self-improvement**.
 
 **Session overlay.** Open the pop-out from the live session. In **Settings → Appearance → Session overlay**, choose
 **Pace** for earnings and item icons, **Strip** for a single row, or **Drops** for per-item rates. Each layout remembers
-its own metrics and visible items. Hiding an item leaves your session totals unchanged.
+its own metrics and visible items. With **Icons** you can choose Auto or five to eight icons per row. Empty slots
+stay visible as you resize. Hiding an item leaves your session totals unchanged.
 
 <img src="documentation/screenshots/overlay.png" alt="The compact session overlay with silver per hour, session net, timer, and drop counts" width="360">
 
