@@ -120,14 +120,14 @@ describe("buildGarmothUpload", () => {
         expect(buildGarmothUpload(session).omittedEntries).toEqual(["Custom loot"]);
     });
 
-    it("never sends the key of a Condensed Twilight Echo, which Garmoth does not list, but keeps its income", () => {
+    it("uploads Condensed Twilight Echo quantities under their own keys and preserves market income", () => {
         for (const spotId of ["hermesia-inner-castle", "magaia-temple", "garmoth-216", "garmoth-217", "garmoth-218"]) {
             const session = finishedSession();
             session.grindSpotId = spotId;
             session.entries = [];
             const echo = getGrindSpotDrops(spotId).find((drop) => drop.name.startsWith("Condensed Twilight Echo"));
             if (!echo) throw new Error(`Missing Echo at ${spotId}`);
-            expect(buildGarmothUpload(session).input.drops).not.toHaveProperty(echo.garmothKey);
+            expect(buildGarmothUpload(session).input.drops[echo.garmothKey]).toBe(0);
             session.entries = [
                 {
                     ...finishedSession().entries[0],
@@ -139,8 +139,8 @@ describe("buildGarmothUpload", () => {
                 },
             ];
             const preview = buildGarmothUpload(session);
-            expect(preview.input.drops).not.toHaveProperty(echo.garmothKey);
-            expect(preview.omittedEntries).toEqual([echo.name]);
+            expect(preview.input.drops[echo.garmothKey]).toBe(2);
+            expect(preview.omittedEntries).toEqual([]);
             expect(preview.input.total).toBe(870_350_000);
         }
     });

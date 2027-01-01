@@ -38,7 +38,7 @@ function market(name: string, itemId: number): DropTemplate {
 // A bound box that opens into one Twilight of the End accessory. All of them share one market price, so the Earring,
 // which every tier offers, prices the box.
 function twilightEcho(tier: "I" | "II", itemId: number): DropTemplate {
-    return { ...market(`Condensed Twilight Echo ${tier}`, itemId), marketItemId: 821_422, garmothUnlisted: true };
+    return { ...market(`Condensed Twilight Echo ${tier}`, itemId), marketItemId: 821_422 };
 }
 
 function enhancement(name: string, iconId: number, subKey: number): DropTemplate {
