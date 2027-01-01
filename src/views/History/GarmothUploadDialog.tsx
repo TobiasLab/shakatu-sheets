@@ -5,17 +5,50 @@ import { DialogHeader } from "../../components/Dialog/DialogHeader";
 import { Feedback } from "../../components/Feedback/Feedback";
 import { LootLedger } from "../../components/LootLedger/LootLedger";
 import { grindSpots } from "../../data/grindSpots";
+import { consumableCost } from "../../domain/consumablePreset";
 import { calculateTotals, type SessionEntry } from "../../domain/session";
 import { formatDuration, formatSilver, formatTimestamp, silverStyle } from "../../format";
-import {
-    buildGarmothUpload,
-    type GarmothUploadPreview,
-    getGarmothUploadNotice,
-    parseGarmothOptions,
-} from "../../garmoth";
+import { buildGarmothUpload, type GarmothUploadPreview, parseGarmothOptions } from "../../garmoth";
 import dialogStyles from "../LiveSession/LiveSession.module.css";
 import { GarmothBuffPicker } from "./GarmothBuffPicker";
 import styles from "./GarmothUploadDialog.module.css";
+
+function OmittedItems({ names, entries }: { names: string[]; entries: SessionEntry[] }) {
+    if (!names.length) return <span>No items omitted</span>;
+    const quantities = new Map(names.map((name) => [name, 0]));
+    for (const entry of entries) {
+        const count = quantities.get(entry.name);
+        if (count !== undefined && entry.valuation !== "expense") {
+            quantities.set(entry.name, count + entry.quantity);
+        }
+    }
+    if (names.length === 1) {
+        return (
+            <div className={styles.Omission}>
+                <div>
+                    <strong>1 item omitted from drop list</strong>
+                    <span title={names[0]}>{names[0]}</span> × {formatSilver(quantities.get(names[0]) ?? 0)}
+                </div>
+                Value included in uploaded totals
+            </div>
+        );
+    }
+    return (
+        <details className={styles.Omissions}>
+            <summary>
+                <strong>{names.length} items omitted from drop list</strong> · Value included in uploaded totals
+            </summary>
+            {/* biome-ignore lint/a11y/noNoninteractiveTabindex: Long lists of omitted items scroll independently. */}
+            <ul aria-label="Omitted items" tabIndex={0}>
+                {[...quantities].map(([name, quantity]) => (
+                    <li key={name}>
+                        {name} × {formatSilver(quantity)}
+                    </li>
+                ))}
+            </ul>
+        </details>
+    );
+}
 
 export function GarmothUploadDialog({
     record,
@@ -37,9 +70,11 @@ export function GarmothUploadDialog({
     const dialog = useRef<HTMLDialogElement>(null);
     const titleId = useId();
     const presetHeadingId = useId();
+    const reviewId = useId();
     const sending = useRef(false);
     const [snapshot, setSnapshot] = useState(record.session);
     const [consumables, setConsumables] = useState<SessionEntry[] | null>(null);
+    const [pendingReplacement, setPendingReplacement] = useState(false);
     const [selectedPresetId, setSelectedPresetId] = useState("");
     const [global, setGlobal] = useState(false);
     const [usedAgris, setUsedAgris] = useState(false);
@@ -49,7 +84,8 @@ export function GarmothUploadDialog({
     const [blocked, setBlocked] = useState(record.garmothUploadStatus === "unknown");
     const [error, setError] = useState("");
     const [repeat] = useState(record.garmothUploadStatus === "success");
-    const canSelect = !repeat || !snapshot.entries.some((entry) => entry.garmothConsumableId !== undefined);
+    const savedConsumables = snapshot.entries.filter((entry) => entry.garmothConsumableId !== undefined);
+    const canSelect = !repeat || !savedConsumables.length;
     const draft = consumables
         ? {
               ...snapshot,
@@ -72,7 +108,7 @@ export function GarmothUploadDialog({
     }, []);
 
     async function upload() {
-        if (sending.current || blocked || !preview || previewError) return;
+        if (sending.current || pendingReplacement || blocked || !preview || previewError) return;
         setError("");
         try {
             const options = parseGarmothOptions(global, usedAgris, agrisAmount);
@@ -133,11 +169,7 @@ export function GarmothUploadDialog({
                         {spot?.trash.icon && <img src={spot.trash.icon} alt="" width={40} height={40} />}
                         <div>
                             <h3>{spot?.name ?? draft.grindSpotId}</h3>
-                            <div className={styles.Context}>
-                                <span>{formatTimestamp(record.finishedAt)}</span>
-                                <span>{draft.region.toUpperCase()}</span>
-                                <span>{characterName}</span>
-                            </div>
+                            <div className={styles.Context}>{formatTimestamp(record.finishedAt)}</div>
                         </div>
                     </div>
                     <section className={styles.Metrics} aria-label="Session summary">
@@ -179,6 +211,7 @@ export function GarmothUploadDialog({
                                         onClick={() => {
                                             setConsumables(null);
                                             setSelectedPresetId("");
+                                            setPendingReplacement(false);
                                         }}
                                     >
                                         Undo preset selection
@@ -190,6 +223,7 @@ export function GarmothUploadDialog({
                             session={draft}
                             disabled={busy || blocked}
                             selectedId={selectedPresetId}
+                            onPendingChange={setPendingReplacement}
                             onApply={(entries, presetId) => {
                                 setConsumables(entries);
                                 setSelectedPresetId(presetId);
@@ -214,13 +248,34 @@ export function GarmothUploadDialog({
                         onUpdate={() => {}}
                     />
                 </details>
-                {preview && preview.omittedEntries.length > 0 && <Feedback>{getGarmothUploadNotice(preview)}</Feedback>}
             </div>
             {(error || previewError) && (
                 <div className={styles.Error}>
-                    <Feedback tone="error">{error || previewError}</Feedback>
+                    <Feedback tone="error">{previewError || error}</Feedback>
                 </div>
             )}
+            <div id={reviewId} className={styles.Review}>
+                <div className={styles.Destination}>
+                    {preview && <OmittedItems names={preview.omittedEntries} entries={draft.entries} />}
+                    <span>
+                        <span title={characterName}>{characterName}</span> · {draft.region.toUpperCase()}
+                    </span>
+                </div>
+                <div className={styles.LocalCosts} aria-live="polite">
+                    {pendingReplacement && <strong>Apply or cancel the preset change before uploading.</strong>}
+                    {savedConsumables.length > 0 && (
+                        <span>
+                            Consumables saved locally <b>{formatSilver(-consumableCost(savedConsumables), true)}</b>
+                        </span>
+                    )}
+                    {consumables && (
+                        <span>
+                            Consumables <b>{formatSilver(-consumableCost(consumables), true)}</b> will be saved locally
+                            before sending
+                        </span>
+                    )}
+                </div>
+            </div>
             <footer className={styles.Actions}>
                 <fieldset className={styles.Options} disabled={busy || blocked}>
                     <legend className="sr-only">Upload options</legend>
@@ -252,7 +307,8 @@ export function GarmothUploadDialog({
                 <button
                     type="button"
                     className="button primary-button"
-                    disabled={busy || blocked || !!previewError}
+                    aria-describedby={reviewId}
+                    disabled={busy || pendingReplacement || blocked || !!previewError}
                     onClick={() => void upload()}
                 >
                     {busy ? "Uploading…" : repeat ? "Upload again" : "Upload to Garmoth"}

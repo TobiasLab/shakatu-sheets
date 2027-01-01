@@ -48,6 +48,10 @@ export type ConsumablePreset = {
     items: ConsumablePresetItem[];
 };
 
+export function consumableCost(items: readonly Pick<ConsumablePresetItem, "quantity" | "unitPrice">[]) {
+    return items.reduce((sum, item) => sum + item.quantity * item.unitPrice, 0);
+}
+
 export function validateConsumableItems(items: ConsumablePresetItem[]) {
     if (items.length === 0 || items.length > 100) throw new Error("Choose 1–100 consumables.");
     const ids = new Set<number>();

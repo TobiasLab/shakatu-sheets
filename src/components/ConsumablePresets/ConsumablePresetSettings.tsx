@@ -7,13 +7,16 @@ import {
     parseConsumablePresetExport,
     validateConsumableItems,
 } from "../../domain/consumablePreset";
+import { parseUnitPrice } from "../../domain/itemLists";
 import type { SessionState } from "../../domain/session";
 import { formatSilver } from "../../format";
+import { UnitPriceInput } from "../EntryForm/UnitPriceInput";
 import { Feedback } from "../Feedback/Feedback";
 import { FormField } from "../FormField/FormField";
 import styles from "./ConsumablePresets.module.css";
 
 type DraftItem = { itemId: number; name: string; quantity: string; unitPrice: string };
+type PresetDraft = { name: string; items: DraftItem[] };
 
 // Known game item names; planner-only IDs remain visible for the user to name.
 const knownNames: Record<number, string> = {
@@ -40,10 +43,9 @@ export function ConsumablePresetSettings({
     const [loaded, setLoaded] = useState(false);
     const [reload, setReload] = useState(0);
     const [loadError, setLoadError] = useState("");
-    const [selectedId, setSelectedId] = useState("");
-    const [name, setName] = useState("");
+    const [selection, setSelection] = useState({ eu: "", na: "" });
+    const [drafts, setDrafts] = useState<Record<string, PresetDraft>>({});
     const [text, setText] = useState("");
-    const [items, setItems] = useState<DraftItem[]>([]);
     const [error, setError] = useState("");
     const [message, setMessage] = useState("");
     const [busy, setBusy] = useState(false);
@@ -52,6 +54,13 @@ export function ConsumablePresetSettings({
     const desktop = isTauri();
     const disabled = unavailable || busy || !loaded;
     const regionalPresets = presets.filter((preset) => preset.region === region);
+    const selectedId = selection[region];
+    const selected = regionalPresets.find((preset) => preset.id === selectedId);
+    const draftKey = `${region}:${selectedId}`;
+    const { name, items } = drafts[draftKey] ?? {
+        name: selected?.name ?? "",
+        items: selected ? draftItems(selected.items) : [],
+    };
 
     useEffect(() => {
         alive.current = true;
@@ -88,16 +97,21 @@ export function ConsumablePresetSettings({
         if (disabled) return;
         try {
             const parsed = parseConsumablePresetExport(text);
-            setSelectedId("");
-            setName(parsed.name);
-            setItems(
-                parsed.itemIds.map((itemId) => ({
-                    itemId,
-                    name: knownNames[itemId] ?? `Consumable ${itemId}`,
-                    quantity: "",
-                    unitPrice: "",
-                })),
-            );
+            const key = `${region}:`;
+            if (drafts[key] && !window.confirm(`Replace the unsaved ${region.toUpperCase()} preset?`)) return;
+            setSelection({ ...selection, [region]: "" });
+            setDrafts({
+                ...drafts,
+                [key]: {
+                    name: parsed.name,
+                    items: parsed.itemIds.map((itemId) => ({
+                        itemId,
+                        name: knownNames[itemId] ?? `Consumable ${itemId}`,
+                        quantity: "",
+                        unitPrice: "",
+                    })),
+                },
+            });
             setText("");
             setError("");
             setMessage("");
@@ -113,13 +127,26 @@ export function ConsumablePresetSettings({
             itemId: item.itemId,
             name: item.name.trim(),
             quantity: Number(item.quantity),
-            unitPrice: Number(item.unitPrice),
+            unitPrice: parseUnitPrice(item.unitPrice) ?? Number.NaN,
         }));
         return { items: result, total: validateConsumableItems(result) };
     }
 
+    function edit(changes: Partial<PresetDraft>) {
+        setDrafts({ ...drafts, [draftKey]: { name, items, ...changes } });
+        setMessage("");
+        setError("");
+    }
+
     function updateItem(itemId: number, field: "name" | "quantity" | "unitPrice", value: string) {
-        setItems((current) => current.map((item) => (item.itemId === itemId ? { ...item, [field]: value } : item)));
+        edit({ items: items.map((item) => (item.itemId === itemId ? { ...item, [field]: value } : item)) });
+    }
+
+    function discardDraft() {
+        const remaining = { ...drafts };
+        delete remaining[draftKey];
+        setDrafts(remaining);
+        setError("");
         setMessage("");
     }
 
@@ -152,9 +179,11 @@ export function ConsumablePresetSettings({
             saving.current = true;
             setBusy(true);
             await saveConsumablePresets(next);
+            window.dispatchEvent(new Event("consumable-presets-saved"));
             if (!alive.current) return;
             setPresets(next);
-            setSelectedId(remove ? "" : id);
+            setSelection({ ...selection, [region]: remove ? "" : id });
+            discardDraft();
             setMessage(remove ? "Preset deleted." : "Preset saved.");
         } catch (reason) {
             if (alive.current) setError(String(reason instanceof Error ? reason.message : reason));
@@ -193,9 +222,6 @@ export function ConsumablePresetSettings({
                         disabled={disabled}
                         onChange={(event) => {
                             setRegion(event.target.value as SessionState["region"]);
-                            setSelectedId("");
-                            setName("");
-                            setItems([]);
                             setError("");
                             setMessage("");
                         }}
@@ -209,13 +235,7 @@ export function ConsumablePresetSettings({
                         value={selectedId}
                         disabled={disabled}
                         onChange={(event) => {
-                            const id = event.target.value;
-                            setSelectedId(id);
-                            const preset = regionalPresets.find((candidate) => candidate.id === id);
-                            if (preset) {
-                                setName(preset.name);
-                                setItems(draftItems(preset.items));
-                            }
+                            setSelection({ ...selection, [region]: event.target.value });
                             setError("");
                             setMessage("");
                         }}
@@ -262,8 +282,7 @@ export function ConsumablePresetSettings({
                             maxLength={100}
                             disabled={disabled}
                             onChange={(event) => {
-                                setName(event.target.value);
-                                setMessage("");
+                                edit({ name: event.target.value });
                             }}
                         />
                     </FormField>
@@ -312,18 +331,11 @@ export function ConsumablePresetSettings({
                                             />
                                         </td>
                                         <td>
-                                            <input
-                                                aria-label={`Unit price for ${item.name}`}
-                                                type="number"
-                                                min="0"
-                                                max={Number.MAX_SAFE_INTEGER}
-                                                step="1"
-                                                required
+                                            <UnitPriceInput
+                                                label={`Unit price for ${item.name}`}
                                                 value={item.unitPrice}
                                                 disabled={disabled}
-                                                onChange={(event) =>
-                                                    updateItem(item.itemId, "unitPrice", event.target.value)
-                                                }
+                                                onChange={(value) => updateItem(item.itemId, "unitPrice", value)}
                                             />
                                         </td>
                                         <td>
@@ -333,9 +345,7 @@ export function ConsumablePresetSettings({
                                                 disabled={disabled}
                                                 aria-label={`Remove ${item.name}`}
                                                 onClick={() =>
-                                                    setItems((current) =>
-                                                        current.filter((row) => row.itemId !== item.itemId),
-                                                    )
+                                                    edit({ items: items.filter((row) => row.itemId !== item.itemId) })
                                                 }
                                             >
                                                 Remove
@@ -360,8 +370,13 @@ export function ConsumablePresetSettings({
                             title={desktop ? undefined : "Preset saving requires the desktop app"}
                             onClick={() => void persist()}
                         >
-                            {busy ? "Saving…" : "Save preset"}
+                            {busy ? "Saving…" : selectedId ? "Save changes" : "Save preset"}
                         </button>
+                        {selectedId && drafts[draftKey] && (
+                            <button type="button" className="button" disabled={disabled} onClick={discardDraft}>
+                                Revert changes
+                            </button>
+                        )}
                         {selectedId && (
                             <button
                                 type="button"
@@ -373,6 +388,9 @@ export function ConsumablePresetSettings({
                             </button>
                         )}
                     </div>
+                    <p className={styles.SaveNote}>
+                        Saves this {region.toUpperCase()} preset for later. Current expenses stay unchanged.
+                    </p>
                 </form>
             )}
             {error && <Feedback tone="error">{error}</Feedback>}

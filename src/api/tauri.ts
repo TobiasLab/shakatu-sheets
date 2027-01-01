@@ -422,10 +422,16 @@ export function inspectGarmothConsumables(characterId: string, includeFieldNames
     return invoke<string>("inspect_garmoth_consumables", { characterId, includeFieldNames });
 }
 
-export function loadConsumablePresets() {
+// The editor can remount during a save. A stale read would overwrite the whole preset list on its next save.
+let presetWrite = Promise.resolve();
+
+export async function loadConsumablePresets() {
+    await presetWrite;
     return invoke<ConsumablePreset[]>("load_consumable_presets");
 }
 
 export function saveConsumablePresets(presets: ConsumablePreset[]) {
-    return invoke<void>("save_consumable_presets", { presets });
+    const writing = presetWrite.then(() => invoke<void>("save_consumable_presets", { presets }));
+    presetWrite = writing.catch(() => undefined);
+    return writing;
 }
