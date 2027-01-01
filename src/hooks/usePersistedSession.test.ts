@@ -33,9 +33,24 @@ test("a new session starts at Aphrodon Temple without usable history", async () 
     expect(await loadStartingSession()).toMatchObject({ region: "eu", grindSpotId: "aphrodon-temple" });
 });
 
+test("a retry cannot silently start a blank session after a second history read failure", async () => {
+    vi.mocked(listFinishedSessions).mockRejectedValueOnce(new Error("store disconnected"));
+    await expect(loadStartingSession(true)).rejects.toThrow("store disconnected");
+});
+
 test("an unfinished session is restored instead of starting a new one", async () => {
     const running = { ...createSession("na", "zephyros-castle"), status: "running" as const, startedAt: 1 };
     vi.mocked(loadActiveSession).mockResolvedValue(running);
 
     expect(await loadStartingSession()).toMatchObject({ id: running.id, status: "paused" });
+});
+
+test("a failed first read never creates a fallback session and explicitly retries the same store", async () => {
+    vi.mocked(listFinishedSessions).mockClear();
+    const paused = { ...createSession("eu"), status: "paused" as const, elapsedMs: 45000 };
+    vi.mocked(loadActiveSession).mockRejectedValueOnce(new Error("database locked")).mockResolvedValueOnce(paused);
+    await expect(loadStartingSession()).rejects.toThrow("database locked");
+    expect(listFinishedSessions).not.toHaveBeenCalled();
+    expect(await loadStartingSession(true)).toEqual(paused);
+    expect(loadActiveSession).toHaveBeenLastCalledWith(true);
 });

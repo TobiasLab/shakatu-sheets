@@ -69,8 +69,8 @@ export function usePersistedSetting<T>(
 
     // After a failed load this reloads rather than saving the unconfirmed default over the stored value.
     function retry() {
-        if (failure?.during === "load") reload();
-        else void update(value);
+        if (failure?.during === "save") void update(value);
+        else reload();
     }
 
     async function flush() {

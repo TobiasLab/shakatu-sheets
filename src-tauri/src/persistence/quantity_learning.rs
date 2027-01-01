@@ -1,10 +1,15 @@
-use std::{io::Cursor, path::PathBuf};
+use std::{
+    io::Cursor,
+    path::{Path, PathBuf},
+};
 
 use rusqlite::{params, Connection, TransactionBehavior};
 use serde::{Deserialize, Serialize};
 use tauri::State;
 
-use super::{loot_font::LootFont, open_database, timestamp_ms, DatabasePath, MAX_SAFE_INTEGER};
+use super::{
+    loot_font::LootFont, open_or_create_database, timestamp_ms, DatabasePath, MAX_SAFE_INTEGER,
+};
 mod audit;
 
 const MAX_EXAMPLES: i64 = 200;
@@ -97,7 +102,7 @@ pub async fn quantity_learning(
         .map_err(|error| error.to_string())?
 }
 
-fn learning_path(session_path: &std::path::Path) -> PathBuf {
+fn learning_path(session_path: &Path) -> PathBuf {
     session_path.with_file_name("quantity-learning.sqlite3")
 }
 
@@ -377,14 +382,14 @@ fn read_example(row: ExampleRow) -> Result<QuantityExample, String> {
     })
 }
 
-fn operate(path: &PathBuf, operation: LearningOperation) -> Result<QuantityLearning, String> {
+fn operate(path: &Path, operation: LearningOperation) -> Result<QuantityLearning, String> {
     if matches!(operation, LearningOperation::Load) && !path.exists() {
         return Ok(QuantityLearning::default());
     }
     if let LearningOperation::Save { example } = &operation {
         validate(example)?;
     }
-    let mut connection = open_database(path)?;
+    let mut connection = open_or_create_database(path)?;
     migrate(&mut connection)?;
     let tx = connection
         .transaction_with_behavior(TransactionBehavior::Immediate)

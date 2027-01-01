@@ -141,6 +141,15 @@
 }
 .Presence time {
     color: var(--text-strong);
+    white-space: nowrap;
+}
+.Presence .StatusDot[data-tone="paused"] {
+    display: none;
+}
+.Paused {
+    color: var(--warning);
+    font-size: var(--text-label);
+    font-weight: 600;
 }
 .Presence strong {
     color: var(--gold);
@@ -214,6 +223,28 @@
     font-size: 13px;
     overflow-wrap: anywhere;
 }
+.SaveError button {
+    margin-left: 12px;
+}
+.Recovery {
+    margin: 32px auto;
+    max-width: 640px;
+    padding-top: 24px;
+    border-top: 1px solid var(--danger);
+}
+.Recovery p {
+    color: var(--text-soft);
+    overflow-wrap: anywhere;
+    font-size: var(--text-control);
+}
+.Recovery details {
+    margin-top: 16px;
+}
+.Recovery summary {
+    width: fit-content;
+    color: var(--muted);
+    font-size: var(--text-control);
+}
 .SkipLink {
     position: fixed;
     z-index: 100;
@@ -227,12 +258,27 @@
     top: 8px;
 }
 @media (max-width: 1160px) {
-    .Brand {
+    .Bar:has(.Tabs) .Brand {
         display: none;
     }
     .PresenceSpot {
         display: none;
     }
+}
+@media (max-width: 1040px) {
+    .Status {
+        gap: 10px;
+    }
+    .Bar {
+        gap: 14px;
+    }
+}
+@media (min-width: 901px) and (max-width: 1040px) {
+    .Status:has(.DatabaseState) .Capture {
+        display: none;
+    }
+}
+@media (max-width: 925px) {
     .Review small {
         display: none;
     }
@@ -258,5 +304,16 @@
 @media (max-width: 760px) {
     .Capture {
         display: none;
+    }
+    .Presence {
+        gap: 6px;
+        padding-inline: 6px;
+    }
+    .Tabs button {
+        padding-inline: 6px;
+    }
+    .Bar {
+        padding-left: 8px;
+        gap: 8px;
     }
 }

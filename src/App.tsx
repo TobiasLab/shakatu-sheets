@@ -68,23 +68,35 @@ export function App() {
     const selfImprovement = useSelfImprovement();
     const [showSelfImprovement, setShowSelfImprovement] = useState(false);
     const stopCaptureRef = useRef<(() => Promise<void>) | null>(null);
-    const persistedSession = usePersistedSession(async () => {
-        // Reads drops that paced OCR still holds, briefly, so closing right after a pack keeps them.
-        await stopCaptureRef.current?.();
-        const flushes = [
-            overlayLayouts.flush(),
-            overlayOpacity.flush(),
-            lootFont.flush(),
-            theme.flush(),
-            spotPreferences.flush(),
-            itemLists.flush(),
-            debugRoiSamples.flush(),
-            trendView.flush(),
-        ];
-        // Without a loaded database a failing save must not keep the window open; pending saves still get their chance.
-        if (persistedSession.databaseLoaded) await Promise.all(flushes);
-        else await Promise.allSettled(flushes);
-    });
+    const settings = [
+        overlayLayouts,
+        overlayOpacity,
+        lootFont,
+        theme,
+        spotPreferences,
+        itemLists,
+        debugRoiSamples,
+        trendView,
+    ];
+    const persistedSession = usePersistedSession(
+        async () => {
+            // Reads drops that paced OCR still holds, briefly, so closing right after a pack keeps them.
+            await stopCaptureRef.current?.();
+            const flushes = settings.map((setting) => setting.flush());
+            // Without a loaded database a failing save must not keep the window open; pending saves still get their chance.
+            if (persistedSession.databaseLoaded) await Promise.all(flushes);
+            else await Promise.allSettled(flushes);
+        },
+        () => {
+            setView("live");
+            for (const setting of settings) {
+                if (setting.failedTo === "load" || (!setting.loaded && !setting.saving && !setting.failedTo)) {
+                    setting.retry();
+                }
+            }
+            if (!selfImprovement.ready && selfImprovement.available) void selfImprovement.reload();
+        },
+    );
     const liveSession = useLiveSession(
         persistedSession.session,
         persistedSession.dispatch,
@@ -132,6 +144,10 @@ export function App() {
                 }}
                 databaseStatus={persistedSession.databaseStatus}
                 databaseError={persistedSession.databaseError}
+                closeError={persistedSession.closeError}
+                startupError={persistedSession.startupError}
+                onRetryLoad={persistedSession.retryLoad}
+                onRetrySave={persistedSession.retrySave}
                 session={persistedSession.session}
                 captureStatus={captureStatus}
                 onOpenReview={() => {
@@ -172,14 +188,7 @@ export function App() {
                         databaseLoaded={persistedSession.databaseLoaded}
                         databaseStatus={persistedSession.databaseStatus}
                         onReopen={reopenFinishedSession}
-                        onSessionCorrected={(session) => {
-                            if (
-                                persistedSession.session.id === session.id &&
-                                persistedSession.session.status === "finished"
-                            ) {
-                                persistedSession.dispatch({ type: "hydrate", session });
-                            }
-                        }}
+                        onSessionCorrected={persistedSession.onSessionCorrected}
                         onOpenSettings={() => setView("settings")}
                         trendView={trendView.value}
                         onTrendViewChange={trendView.update}

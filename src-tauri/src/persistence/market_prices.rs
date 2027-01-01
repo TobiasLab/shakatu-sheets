@@ -1,4 +1,4 @@
-use std::path::PathBuf;
+use std::path::Path;
 
 use rusqlite::{params, params_from_iter, Connection, ToSql};
 use serde::{Deserialize, Serialize};
@@ -64,7 +64,7 @@ pub(super) fn load_market_price_records(
 }
 
 pub(crate) fn save_market_price_records(
-    path: &PathBuf,
+    path: &Path,
     region: Region,
     snapshots: &[MarketPriceSnapshot],
 ) -> Result<(), String> {

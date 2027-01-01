@@ -66,8 +66,8 @@ export type GarmothUploadResult = {
     savedSession: SessionState | null;
 };
 
-export function loadActiveSession() {
-    return invoke<SessionState | null>("load_active_session");
+export function loadActiveSession(retry = false) {
+    return invoke<SessionState | null>("load_active_session", { retry });
 }
 
 export function saveSession(session: SessionState) {

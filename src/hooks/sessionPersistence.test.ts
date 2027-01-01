@@ -85,6 +85,44 @@ test("session transitions save immediately and close flushes staged edits", asyn
     expect(save).toHaveBeenLastCalledWith(edited);
 });
 
+test("recovery leaves a new draft clean until its first edit", async () => {
+    const save = vi.fn().mockResolvedValue(undefined);
+    const queue = createSessionPersistence(save);
+    const draft = createSession();
+    queue.markClean(draft);
+    await queue.update(draft);
+    await queue.flush();
+    expect(save).not.toHaveBeenCalled();
+    const changed = { ...draft, region: "na" as const };
+    await queue.update(changed);
+    await queue.flush();
+    expect(save).toHaveBeenCalledExactlyOnceWith(changed);
+});
+
+test("a correction saved by History cannot be reinserted by autosave, close or a new session", async () => {
+    vi.useFakeTimers();
+    const save = vi.fn().mockResolvedValue(undefined);
+    const queue = createSessionPersistence(save);
+    const stop = queue.startAutosave();
+    try {
+        const finished = { ...createSession(), status: "finished" as const };
+        await queue.update(finished);
+        const corrected = { ...finished, entries: [...finished.entries] };
+        queue.markClean(corrected);
+        await queue.update(corrected);
+        save.mockClear();
+        await vi.advanceTimersByTimeAsync(60_000);
+        await queue.flush();
+        expect(save).not.toHaveBeenCalled();
+        const next = createSession();
+        await queue.update(next);
+        expect(save).toHaveBeenCalledExactlyOnceWith(next);
+    } finally {
+        stop();
+        vi.useRealTimers();
+    }
+});
+
 test("flush includes edits staged during an in-flight write", async () => {
     let release: () => void = () => undefined;
     const save = vi
