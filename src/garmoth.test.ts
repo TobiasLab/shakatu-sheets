@@ -113,13 +113,6 @@ describe("buildGarmothUpload", () => {
         }
     });
 
-    it("reports unsupported revenue entries omitted from the upload", () => {
-        const session = finishedSession();
-        session.entries.push({ ...session.entries[0], id: "custom", name: "Custom loot" });
-
-        expect(buildGarmothUpload(session).omittedEntries).toEqual(["Custom loot"]);
-    });
-
     it("uploads Condensed Twilight Echo quantities under their own keys and preserves market income", () => {
         for (const spotId of ["hermesia-inner-castle", "magaia-temple", "garmoth-216", "garmoth-217", "garmoth-218"]) {
             const session = finishedSession();

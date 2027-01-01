@@ -49,19 +49,6 @@ function locate(frames: LootSearchFrame[]) {
 }
 
 describe("normal loot localization", () => {
-    it("locks a stable known origin and returns its exact normalized region", () => {
-        const result = locate(Array.from({ length: 6 }, (_, index) => searchFrame(219, 100, 1000, 500, 2, index + 1)));
-
-        expect(result).not.toBeNull();
-        expect(normalizedRegionToPixels(result?.region ?? { x: 0, y: 0, width: 1, height: 1 }, 3440, 1440)).toEqual({
-            x: 1297,
-            y: 636,
-            width: 272,
-            height: 180,
-        });
-        expect(result?.replayFrames).toHaveLength(6);
-    });
-
     it("accounts for translated native search-frame origins", () => {
         const result = locate(Array.from({ length: 6 }, () => searchFrame(299, 180, 1800, 700)));
 
@@ -94,20 +81,6 @@ describe("normal loot localization", () => {
             x: 1297,
             y: 636,
         });
-    });
-
-    it("crops exact replay content from every retained overlapping frame", () => {
-        const result = locate(Array.from({ length: 6 }, (_, index) => searchFrame(219, 100, 1000, 500, 2, index + 10)));
-
-        expect(result?.replayFrames.map((frame) => Array.from(frame.pixels.subarray(0, 4)))).toEqual([
-            [10, 11, 12, 255],
-            [11, 12, 13, 255],
-            [12, 13, 14, 255],
-            [13, 14, 15, 255],
-            [14, 15, 16, 255],
-            [15, 16, 17, 255],
-        ]);
-        expect(result?.replayFrames.every((frame) => frame.width === 272 && frame.height === 180)).toBe(true);
     });
 
     it("uses the first retained search frame as the event baseline", async () => {

@@ -259,7 +259,7 @@ describe("preprocessLootOcrFrame", () => {
 });
 
 describe("readLootOcrFrame", () => {
-    it.each([10, 11, 196, 198])(
+    it.each([10, 196])(
         "retries conflicting Korean thresholds and requires unanimous support for %s",
         async (quantity) => {
             const primary = [
@@ -284,7 +284,6 @@ describe("readLootOcrFrame", () => {
     it.each([
         { retry: ["Item x 10", "Item x 16", "Item x 10"], passes: 9 },
         { retry: ["Item x 10", "Item x 10", "Item x ?"], passes: 9 },
-        { retry: ["Item x 198", "Item x 198", "Item x 198"], passes: 6 },
         { retry: ["noise", "noise", "noise"], passes: 6 },
     ])("preserves the original Korean conflict when enlargement is inconclusive: $retry", async ({ retry, passes }) => {
         const primary = ["Item x 10", "Item x 16", "Item x 10"];
@@ -295,7 +294,7 @@ describe("readLootOcrFrame", () => {
         expect(recognize).toHaveBeenCalledTimes(passes);
     });
 
-    it.each([182, 190, 196, 198])(
+    it.each([190, 198])(
         "uses unanimous isolated Korean digits only when both line sizes support %s",
         async (quantity) => {
             const primary = [

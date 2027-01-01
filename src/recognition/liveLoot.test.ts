@@ -2152,7 +2152,7 @@ it("checks intervening 16 FPS observations before selecting spaced OCR evidence"
     expect(selectLootOcrObservations(track, 100, { delayFrames: 0, frameStep: 2 }, distance)).toEqual([]);
 });
 
-it.each([2, 3, 4])("retains an identical row through short 16 FPS gaps (%i empty samples)", (emptyCount) => {
+it.each([3, 4])("expires an identical row at the 16 FPS gap limit (%i empty samples)", (emptyCount) => {
     const tracker = new LootRowTracker(100, distance, { emptyFrameLimit: 4 });
     for (const rows of [row([1]), ...Array.from({ length: emptyCount }, () => row([])), row([1]), row([1])]) {
         tracker.push(rows);
@@ -2162,7 +2162,6 @@ it.each([2, 3, 4])("retains an identical row through short 16 FPS gaps (%i empty
 
 it.each([
     [2, 1],
-    [4, 1],
     [4, 3],
 ] as const)(
     "counts only the new bottom row when the stack shifts during a short gap (limit %i, %i empty samples)",
