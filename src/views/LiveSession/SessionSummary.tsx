@@ -13,6 +13,7 @@ import { SessionTrend } from "./SessionTrend";
 export function SessionMetrics({
     controller,
     saved,
+    finishSaved,
     visible,
     trendView,
     onTrendViewChange,
@@ -20,6 +21,7 @@ export function SessionMetrics({
 }: {
     controller: LiveSessionController;
     saved: boolean;
+    finishSaved: boolean;
     visible: boolean;
     trendView: TrendView;
     onTrendViewChange: (view: TrendView) => void;
@@ -31,6 +33,12 @@ export function SessionMetrics({
     const { session, databaseLoaded } = controller;
     const net = databaseLoaded ? totals.net : null;
     const netPerHour = net === null ? null : calculateQuantityPerHour(net, elapsedMs);
+    const trash = entries.reduce(
+        (sum, entry) =>
+            entry.valuation !== "expense" && entry.name === controller.spot.trash.name ? sum + entry.quantity : sum,
+        0,
+    );
+    const trashRate = calculateQuantityPerHour(trash, elapsedMs);
     const deductions = totals.net - (totals.gross - totals.expenses);
     const [trend, setTrend] = useState<{ sessionId: string } & SessionTrendData>({
         sessionId: "",
@@ -91,6 +99,11 @@ export function SessionMetrics({
                 <strong style={silverStyle(netPerHour)}>
                     {netPerHour === null ? "—" : formatSilverRate(netPerHour)}
                 </strong>
+                {trashRate !== null && (
+                    <span className={styles.TrashRate}>
+                        Trash / hour <b>{formatSilver(trashRate)}</b>
+                    </span>
+                )}
             </article>
             <article className={styles.Metric}>
                 <span>Session net</span>
@@ -122,28 +135,37 @@ export function SessionMetrics({
                 view={trendView}
                 onViewChange={onTrendViewChange}
             />
-            <SessionClock controller={controller} elapsedMs={elapsedMs} onFinish={onFinish} />
+            <SessionClock
+                key={session.id}
+                controller={controller}
+                finishSaved={finishSaved}
+                elapsedMs={elapsedMs}
+                onFinish={onFinish}
+            />
         </section>
     );
 }
 
 function SessionClock({
     controller,
+    finishSaved,
     elapsedMs,
     onFinish,
 }: {
     controller: LiveSessionController;
+    finishSaved: boolean;
     elapsedMs: number;
     onFinish: () => void;
 }) {
     const { session, databaseLoaded, dispatch, setCompletedHours, startOrResume } = controller;
     const timeEditable = session.status === "idle" || session.status === "paused";
+    const [manualMs, setManualMs] = useState<number>();
     const elapsedSeconds = Math.round(session.elapsedMs / 1_000);
     return (
         <section className={styles.SessionClock} aria-label="Session time">
             <div className={`${styles.Metric} ${styles.ClockReadout}`}>
                 <span>
-                    Session time
+                    {timeEditable && manualMs === elapsedMs && elapsedMs > 0 ? "Manual time" : "Session time"}
                     {session.status === "paused" && <em className={styles.StateBadge}>Paused</em>}
                 </span>
                 <time>{databaseLoaded ? formatDuration(elapsedMs) : "—"}</time>
@@ -178,12 +200,12 @@ function SessionClock({
                         Finish
                     </button>
                 )}
-                {session.status === "finished" && (
+                {finishSaved && (
                     <button
                         className="button"
                         type="button"
                         disabled={!databaseLoaded}
-                        onClick={() => dispatch({ type: "reset" })}
+                        onClick={() => dispatch({ type: "reset", id: session.id })}
                     >
                         New session
                     </button>
@@ -195,7 +217,9 @@ function SessionClock({
                     <form
                         className={styles.CompletedHours}
                         onSubmit={(event) => {
-                            setCompletedHours(event);
+                            const savedMs = setCompletedHours(event);
+                            if (savedMs === undefined) return;
+                            setManualMs(savedMs);
                             const disclosure = event.currentTarget.closest("details");
                             if (disclosure) {
                                 disclosure.open = false;

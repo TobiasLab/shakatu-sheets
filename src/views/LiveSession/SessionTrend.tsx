@@ -220,6 +220,10 @@ export function SessionTrend({
                     <i className={styles.TrendCrosshair} style={{ left: `${(x(shownMs) / WIDTH) * 100}%` }} />
                 )}
             </div>
+            <div aria-hidden="true" className={styles.TrendTimes} title="Elapsed hours and minutes">
+                <span>0:00</span>
+                <span>{formatDuration(elapsedMs).slice(0, -3).replace(/^0/, "")}</span>
+            </div>
             {/* The arrow-key readout is only visual in the caption, so screen readers hear it here. */}
             <span className="sr-only" aria-live="polite">
                 {hoverMs === null ? "" : readout}

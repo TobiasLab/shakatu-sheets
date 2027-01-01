@@ -1,6 +1,12 @@
-import { type KeyboardEvent, type ReactNode, useId, useRef, useState } from "react";
+import { type ReactNode, useId, useLayoutEffect, useRef, useState } from "react";
 import { getDropIcon } from "../../data/grindSpots";
-import { calculateQuantityPerHour, type SessionEntry, type SessionState } from "../../domain/session";
+import { parseUnitPrice } from "../../domain/itemLists";
+import {
+    calculateQuantityPerHour,
+    entryContribution,
+    type SessionEntry,
+    type SessionState,
+} from "../../domain/session";
 import { formatSilver } from "../../format";
 import { useElapsedTime } from "../../hooks/useElapsedTime";
 import { EmptyState, Feedback } from "../Feedback/Feedback";
@@ -11,8 +17,92 @@ import styles from "./LootLedger.module.css";
 const quantityRateFormatter = new Intl.NumberFormat("en", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 const quantityFormatter = new Intl.NumberFormat("en");
 
-function parseWholeNumber(value: string) {
-    return Number(value.replace(/,/g, "").trim());
+type UpdateEntry = (id: string, quantityChange: number, unitPrice: number) => void;
+
+function LedgerNumber({
+    entry,
+    field,
+    disabled,
+    onUpdate,
+}: {
+    entry: SessionEntry;
+    field: "quantity" | "unitPrice";
+    disabled: boolean;
+    onUpdate: UpdateEntry;
+}) {
+    const [draft, setDraft] = useState<{ value: string; original: number } | null>(null);
+    const [focused, setFocused] = useState(false);
+    const [error, setError] = useState("");
+    const errorId = useId();
+    const formatted = quantityFormatter.format(entry[field]);
+    const label = field === "quantity" ? "Quantity" : "Unit price";
+
+    function commitEdit() {
+        setFocused(false);
+        if (draft === null) return;
+        const number = parseUnitPrice(draft.value);
+        if (number === null || (field === "quantity" && number === 0)) {
+            setError(`Edit not saved. Use a whole number of ${field === "quantity" ? 1 : 0} or more.`);
+            return;
+        }
+        const quantityChange = field === "quantity" ? number - draft.original : 0;
+        const quantity = entry.quantity + quantityChange;
+        if (!Number.isSafeInteger(quantity)) {
+            setError("Edit not saved. The combined quantity is too large.");
+            return;
+        }
+        const unitPrice = field === "unitPrice" ? number : entry.unitPrice;
+        if (entry.garmothConsumableId !== undefined && !Number.isSafeInteger(quantity * unitPrice)) {
+            setError("Edit not saved. The consumable cost is too large.");
+            return;
+        }
+        setDraft(null);
+        setError("");
+        if (number !== draft.original) onUpdate(entry.id, quantityChange, unitPrice);
+    }
+
+    return (
+        <td>
+            <input
+                type="text"
+                inputMode="numeric"
+                value={disabled ? formatted : (draft?.value ?? (focused ? String(entry[field]) : formatted))}
+                title={formatted}
+                disabled={disabled}
+                aria-label={`${label} for ${entry.name}`}
+                aria-invalid={!disabled && !!error}
+                aria-describedby={!disabled && error ? errorId : undefined}
+                onFocus={(event) => {
+                    setFocused(true);
+                    event.currentTarget.value = draft?.value ?? String(entry[field]);
+                    event.currentTarget.select();
+                }}
+                onChange={(event) => {
+                    setDraft({ value: event.target.value, original: draft?.original ?? entry[field] });
+                    setError("");
+                }}
+                onBlur={commitEdit}
+                onKeyDown={(event) => {
+                    if (event.key === "Enter") event.currentTarget.blur();
+                    if (event.key === "Escape") {
+                        event.preventDefault();
+                        setDraft(null);
+                        setError("");
+                    }
+                }}
+            />
+            {!disabled && !error && draft && field === "quantity" && entry.quantity > draft.original && (
+                <small role="status">
+                    +{quantityFormatter.format(entry.quantity - draft.original)} added while editing
+                </small>
+            )}
+            {!disabled && error && (
+                <small id={errorId} className={styles.EditError} role="alert">
+                    {error}
+                </small>
+            )}
+        </td>
+    );
 }
 
 function LedgerEntryRow({
@@ -20,6 +110,8 @@ function LedgerEntryRow({
     elapsedMs,
     grindSpotId,
     editingDisabled,
+    confirming,
+    onConfirm,
     onRemove,
     onUpdate,
 }: {
@@ -27,134 +119,116 @@ function LedgerEntryRow({
     elapsedMs: number;
     grindSpotId: string;
     editingDisabled: boolean;
-    onRemove: (id: string) => void;
-    onUpdate: (id: string, quantity: number, unitPrice: number) => void;
+    confirming: SessionEntry | null;
+    onConfirm: (entry: SessionEntry | null) => void;
+    onRemove: (entry: SessionEntry) => void;
+    onUpdate: UpdateEntry;
 }) {
-    // Only the focused field has a draft, so drops merged into this row never overwrite what the user is typing.
-    const [draft, setDraft] = useState<{ field: "quantity" | "price"; value: string } | null>(null);
-    const [error, setError] = useState("");
     const icon = getDropIcon(grindSpotId, entry.name);
-    const formattedQuantity = quantityFormatter.format(entry.quantity);
-    const formattedPrice = quantityFormatter.format(entry.unitPrice);
     const quantityPerHour = calculateQuantityPerHour(entry.quantity, elapsedMs);
     const formattedQuantityRate = quantityPerHour === null ? "—" : quantityRateFormatter.format(quantityPerHour);
+    const contribution = entryContribution(entry);
+    const gross = entry.quantity * entry.unitPrice;
+    const removeButton = useRef<HTMLButtonElement>(null);
+    const keepButton = useRef<HTMLButtonElement>(null);
+    const promptId = useId();
+    const changed = confirming !== null && confirming !== entry;
 
-    function savedValue(field: "quantity" | "price") {
-        return String(field === "quantity" ? entry.quantity : entry.unitPrice);
-    }
+    useLayoutEffect(() => {
+        if (confirming) keepButton.current?.focus();
+    }, [confirming, entry]);
 
-    function startEdit(field: "quantity" | "price", input: HTMLInputElement) {
-        const value = savedValue(field);
-        setDraft({ field, value });
-        input.value = value;
-        input.select();
-    }
-
-    function commitEdit() {
-        if (!draft) return;
-        setDraft(null);
-        const parsed = parseWholeNumber(draft.value);
-        const parsedQuantity = draft.field === "quantity" ? parsed : entry.quantity;
-        const parsedUnitPrice = draft.field === "price" ? parsed : entry.unitPrice;
-        if (
-            !draft.value.trim() ||
-            !Number.isSafeInteger(parsedQuantity) ||
-            parsedQuantity <= 0 ||
-            !Number.isSafeInteger(parsedUnitPrice) ||
-            parsedUnitPrice < 0
-        ) {
-            setError("Edit not saved. Use whole numbers: quantity above 0, price 0 or more.");
-            return;
-        }
-        if (entry.garmothConsumableId !== undefined && !Number.isSafeInteger(parsedQuantity * parsedUnitPrice)) {
-            setError("Edit not saved. The consumable cost is too large.");
-            return;
-        }
-        setError("");
-        if (parsedQuantity !== entry.quantity || parsedUnitPrice !== entry.unitPrice)
-            onUpdate(entry.id, parsedQuantity, parsedUnitPrice);
-    }
-
-    function handleEditKey(event: KeyboardEvent<HTMLInputElement>) {
-        if (event.key === "Enter") event.currentTarget.blur();
-        if (event.key === "Escape" && draft) {
-            event.preventDefault();
-            setDraft({ ...draft, value: savedValue(draft.field) });
-            setError("");
-        }
+    function keepItem() {
+        onConfirm(null);
+        removeButton.current?.focus();
     }
 
     return (
-        <tr className={styles.LedgerRow}>
-            <td>
-                <div className={styles.ItemCell}>
-                    {icon ? (
-                        <span className={styles.ItemIcon}>
-                            <img src={icon} alt="" />
-                        </span>
-                    ) : (
-                        <span className={`item-swatch ${entry.valuation}`}>
-                            {entry.valuation === "expense" ? "−" : "+"}
-                        </span>
-                    )}
-                    <div className={styles.ItemName}>
-                        <strong>{entry.name}</strong>
-                        {error && (
-                            <small className={styles.EditError} role="alert">
-                                {error}
-                            </small>
+        <>
+            <tr className={styles.LedgerRow}>
+                <td>
+                    <div className={styles.ItemCell}>
+                        {icon ? (
+                            <span className={styles.ItemIcon}>
+                                <img src={icon} alt="" />
+                            </span>
+                        ) : (
+                            <span className={`item-swatch ${entry.valuation}`}>
+                                {entry.valuation === "expense" ? "−" : "+"}
+                            </span>
                         )}
+                        <strong className={styles.ItemName} title={entry.name}>
+                            {entry.name}
+                        </strong>
                     </div>
-                </div>
-            </td>
-            <td>
-                <input
-                    type="text"
-                    inputMode="numeric"
-                    value={draft?.field === "quantity" ? draft.value : formattedQuantity}
-                    title={formattedQuantity}
-                    disabled={editingDisabled}
-                    aria-label={`Quantity for ${entry.name}`}
-                    onFocus={(event) => startEdit("quantity", event.currentTarget)}
-                    onChange={(event) => setDraft({ field: "quantity", value: event.target.value })}
-                    onBlur={commitEdit}
-                    onKeyDown={handleEditKey}
-                />
-            </td>
-            <td className={styles.QuantityRate} title={formattedQuantityRate}>
-                {formattedQuantityRate}
-            </td>
-            <td>
-                <input
-                    type="text"
-                    inputMode="numeric"
-                    value={draft?.field === "price" ? draft.value : formattedPrice}
-                    title={formattedPrice}
-                    disabled={editingDisabled}
-                    aria-label={`Unit price for ${entry.name}`}
-                    onFocus={(event) => startEdit("price", event.currentTarget)}
-                    onChange={(event) => setDraft({ field: "price", value: event.target.value })}
-                    onBlur={commitEdit}
-                    onKeyDown={handleEditKey}
-                />
-            </td>
-            <td className={`${styles.EntryValue} ${entry.valuation === "expense" ? "negative" : ""}`}>
-                {entry.valuation === "expense" ? "−" : ""}
-                {formatSilver(entry.quantity * entry.unitPrice, true)}
-            </td>
-            <td>
-                {!editingDisabled && (
-                    <button
-                        className={styles.RemoveButton}
-                        type="button"
-                        aria-label={`Remove ${entry.name}`}
-                        onClick={() => onRemove(entry.id)}
-                    >
-                        <Icon name="trash" size={15} />
-                    </button>
-                )}
-            </td>
-        </tr>
+                </td>
+                <LedgerNumber field="quantity" entry={entry} disabled={editingDisabled} onUpdate={onUpdate} />
+                <td className={styles.QuantityRate} title={formattedQuantityRate}>
+                    {formattedQuantityRate}
+                </td>
+                <LedgerNumber field="unitPrice" entry={entry} disabled={editingDisabled} onUpdate={onUpdate} />
+                <td className={`${styles.EntryValue} ${entry.valuation === "expense" ? "negative" : ""}`}>
+                    <span title={formatSilver(contribution)}>{formatSilver(contribution, true)}</span>
+                    {entry.valuation === "market" && (
+                        <small title={formatSilver(gross)}>{formatSilver(gross, true)} gross</small>
+                    )}
+                </td>
+                <td>
+                    {!editingDisabled && (
+                        <button
+                            ref={removeButton}
+                            className={styles.RemoveButton}
+                            type="button"
+                            aria-label={`Remove ${entry.name}`}
+                            aria-expanded={!!confirming}
+                            onClick={() => onConfirm(confirming ? null : entry)}
+                        >
+                            <Icon name="trash" size={15} />
+                        </button>
+                    )}
+                </td>
+            </tr>
+            {confirming && !editingDisabled && (
+                <tr>
+                    <td className={styles.ConfirmCell} colSpan={6}>
+                        <div className={styles.Confirm}>
+                            <div id={promptId} aria-live="polite">
+                                {changed && <strong>Entry changed. </strong>}
+                                <strong>
+                                    Remove {entry.name} × {quantityFormatter.format(entry.quantity)}?
+                                </strong>{" "}
+                                {contribution === 0
+                                    ? "Net stays the same"
+                                    : `Net ${contribution < 0 ? "rises" : "falls"} by ${formatSilver(Math.abs(contribution), true)}`}
+                            </div>
+                            <button
+                                type="button"
+                                ref={keepButton}
+                                className="button"
+                                aria-describedby={promptId}
+                                onClick={keepItem}
+                                onKeyDown={(event) => {
+                                    if (event.key === "Escape") keepItem();
+                                }}
+                            >
+                                Keep item
+                            </button>
+                            <button
+                                type="button"
+                                className={`button subtle ${styles.ConfirmRemove}`}
+                                aria-describedby={promptId}
+                                onKeyDown={(event) => {
+                                    if (event.key === "Escape") keepItem();
+                                }}
+                                onClick={() => (changed ? onConfirm(entry) : onRemove(entry))}
+                            >
+                                {changed ? "Review change" : "Remove"}
+                            </button>
+                        </div>
+                    </td>
+                </tr>
+            )}
+        </>
     );
 }
 
@@ -171,6 +245,7 @@ function DropTile({
     value: number;
     rate: number | null;
 }) {
+    const formattedRate = rate === null ? "—" : `${quantityRateFormatter.format(rate)}/h`;
     return (
         <li className={styles.Tile}>
             {icon ? (
@@ -180,14 +255,20 @@ function DropTile({
                     {name.slice(0, 2)}
                 </span>
             )}
-            <strong className={styles.TileQuantity}>{quantityFormatter.format(quantity)}</strong>
-            <span className={styles.TileValue} title="Value after market tax">
-                {formatSilver(value, true)}
-            </span>
+            <div className={styles.TileFigures}>
+                <strong className={styles.TileQuantity} title={quantityFormatter.format(quantity)}>
+                    {quantityFormatter.format(quantity)}
+                </strong>
+                <span className={styles.TileValue} title={`${formatSilver(value)} after tax`}>
+                    {formatSilver(value, true)}
+                </span>
+            </div>
             <span className={styles.TileName} title={name}>
                 {name}
             </span>
-            <span className={styles.TileRate}>{rate === null ? "—" : `${quantityRateFormatter.format(rate)}/h`}</span>
+            <span className={styles.TileRate} title={formattedRate}>
+                {formattedRate}
+            </span>
         </li>
     );
 }
@@ -205,10 +286,10 @@ function DropInventory({
     let expenseCount = 0;
     let expenseTotal = 0;
     for (const entry of entries) {
-        const value = entry.quantity * entry.unitPrice * entry.saleMultiplier;
+        const value = entryContribution(entry);
         if (entry.valuation === "expense") {
             expenseCount += 1;
-            expenseTotal += entry.quantity * entry.unitPrice;
+            expenseTotal += value;
             continue;
         }
         const drop = drops.get(entry.name) ?? { quantity: 0, value: 0 };
@@ -232,7 +313,7 @@ function DropInventory({
             {expenseCount > 0 && (
                 <p className={styles.InventoryNote}>
                     {expenseCount === 1 ? "1 expense" : `${expenseCount} expenses`} ·{" "}
-                    <span className="negative">−{formatSilver(expenseTotal, true)}</span>
+                    <span className="negative">{formatSilver(expenseTotal, true)}</span>
                 </p>
             )}
         </>
@@ -260,22 +341,39 @@ export function LootLedger({
     session: SessionState;
     visible: boolean;
     editingDisabled: boolean;
-    onRemove: (id: string) => void;
-    onUpdate: (id: string, quantity: number, unitPrice: number) => void;
+    onRemove: (entry: SessionEntry) => void;
+    onUpdate: UpdateEntry;
 }) {
     const { entries, grindSpotId } = session;
     const elapsedMs = useElapsedTime(session, visible);
     const headingId = useId();
+    const heading = useRef<HTMLDivElement>(null);
+    const body = useRef<HTMLTableSectionElement>(null);
     const search = useRef<HTMLInputElement>(null);
     const [query, setQuery] = useState("");
     const [filter, setFilter] = useState("all");
+    const [removal, setRemoval] = useState<{ entry: SessionEntry; index: number } | null>(null);
     const normalizedQuery = query.trim().toLocaleLowerCase();
-    const visibleEntries = entries.filter(
-        (entry) =>
-            entry.name.toLocaleLowerCase().includes(normalizedQuery) &&
-            (filter === "all" ||
-                (filter === "expense" ? entry.valuation === "expense" : entry.valuation !== "expense")),
-    );
+    const visibleEntries = entries
+        .filter(
+            (entry) =>
+                entry.name.toLocaleLowerCase().includes(normalizedQuery) &&
+                (filter === "all" ||
+                    (filter === "expense" ? entry.valuation === "expense" : entry.valuation !== "expense")),
+        )
+        .reverse();
+    const pending = removal?.entry;
+    const pendingVisible = pending && visibleEntries.some((entry) => entry.id === pending.id);
+    useLayoutEffect(() => {
+        if (!removal) return;
+        if (pendingVisible && mode === "ledger" && visible && !editingDisabled) return;
+        setRemoval(null);
+        if (!visible || mode !== "ledger" || editingDisabled || entries.some((entry) => entry.id === removal.entry.id))
+            return;
+        const next = body.current?.rows.item(removal.index)?.querySelector("input");
+        const activeView = heading.current?.querySelector<HTMLButtonElement>('button[aria-pressed="true"]');
+        (next ?? search.current ?? activeView)?.focus();
+    }, [entries, removal, pendingVisible, mode, visible, editingDisabled]);
     return (
         <section
             className={`panel ${styles.LedgerPanel}`}
@@ -285,9 +383,10 @@ export function LootLedger({
         >
             {title !== null && (
                 <div className={`panel-heading ${styles.Heading}`}>
-                    <div className={styles.Title}>
+                    <div ref={heading} className={styles.Title}>
                         <h2 id={headingId}>{title}</h2>
                         {switcher}
+                        {mode === "inventory" && <span>After tax</span>}
                     </div>
                     {tools}
                 </div>
@@ -358,20 +457,22 @@ export function LootLedger({
                                         <th scope="col">Quantity</th>
                                         <th scope="col">Quantity/h</th>
                                         <th scope="col">Unit price</th>
-                                        <th scope="col">Gross silver</th>
+                                        <th scope="col">After tax</th>
                                         <th scope="col">
                                             {!editingDisabled && <span className="sr-only">Remove</span>}
                                         </th>
                                     </tr>
                                 </thead>
-                                <tbody>
-                                    {visibleEntries.reverse().map((entry) => (
+                                <tbody ref={body}>
+                                    {visibleEntries.map((entry, index) => (
                                         <LedgerEntryRow
                                             key={entry.id}
                                             entry={entry}
                                             elapsedMs={elapsedMs}
                                             grindSpotId={grindSpotId}
                                             editingDisabled={editingDisabled}
+                                            confirming={pending?.id === entry.id ? pending : null}
+                                            onConfirm={(row) => setRemoval(row ? { entry: row, index } : null)}
                                             onRemove={onRemove}
                                             onUpdate={onUpdate}
                                         />

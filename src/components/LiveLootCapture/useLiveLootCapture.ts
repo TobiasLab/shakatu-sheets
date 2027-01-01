@@ -882,10 +882,15 @@ export function useLiveLootCapture({
         setSetupOpen((open) => !open);
     }
 
+    const showingSetup = setupOpen && status === "capturing";
+    useLayoutEffect(() => {
+        if (showingSetup) video.current?.closest("section")?.scrollIntoView({ block: "start" });
+    }, [showingSetup]);
+
     useEffect(() => {
         if (setupRequest === 0) return;
         setSetupOpen(true);
-        video.current?.closest("section")?.scrollIntoView({ block: "start" });
+        if (setupOpen || status !== "capturing") video.current?.closest("section")?.scrollIntoView({ block: "start" });
         setupButton.current?.focus({ preventScroll: true });
     }, [setupRequest]);
 
@@ -1960,22 +1965,15 @@ export function useLiveLootCapture({
               : placementMode === "manual" && !regionConfirmed
                 ? "Confirm manual placement"
                 : "Waiting";
-    const placementConfirmationInstruction = regionConfirmed
-        ? "Both areas are confirmed."
-        : normalRegionReady
-          ? "Confirm the rare area to enable rare recognition."
-          : "Confirm after placing both.";
     const calibrationInstruction = !previewsEnabled
         ? "Resume live previews to adjust capture placement or UI scale."
         : placementMode === "localizing"
           ? activeRegionKind === "rare"
               ? "Waiting for a rare gold banner. Drag the 800 x 600 auto-search area around the banner if needed. Confirm the rare area after automatic adjustment."
               : "Waiting for at least two stacked loot notifications. Drag the 800 x 600 auto-search area to recenter the search if needed."
-          : `Drag the green ${activeRegionKind === "normal" ? "loot stack" : "rare loot"} box, or click the preview to place it. Use the arrows for one-pixel adjustments. ${
-                activeRegionKind === "normal"
-                    ? "Center the bottom green line on the lowest item name. The upper lines may be slightly off."
-                    : "The green horizontal line should run through the center of the rare item name. Rare recognition is provisional."
-            } ${placementConfirmationInstruction}`;
+          : activeRegionKind === "normal"
+            ? "Drag the green box or click to place it. Align the bottom guide with the lowest item name."
+            : "Drag the green box or click to place it. Center the guide on the rare item name.";
 
     return {
         learning,

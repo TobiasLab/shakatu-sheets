@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { type ReactNode, useEffect, useRef, useState } from "react";
 import { type LiveLootReviewEntry, readItemName } from "../../recognition/liveLootReview";
 import { itemImage, quantityImage } from "../../recognition/quantityLearning";
 import { FormField } from "../FormField/FormField";
@@ -34,14 +34,15 @@ function reviewTitle(review: LiveLootReviewEntry) {
     const result = review.result;
     if (result.status === "recognized") return `${result.itemName} × ${result.quantity}`;
     if (result.status === "failed") return "Unreadable capture";
-    if (result.status === "dropped") return `${result.count} unprocessed notifications`;
+    if (result.status === "dropped")
+        return `${result.count} ${result.count === 1 ? "notification" : "notifications"} missed`;
     if (result.reason === "quantity-not-recognized") return "Check quantity";
     if (result.reason === "item-not-recognized") return "Identify item";
     if (result.reason === "insufficient-observations") return "Capture too brief";
     return "Check item and quantity";
 }
 
-export function LootReview({ controller }: { controller: ReviewController }) {
+export function LootReview({ controller, manualEntry }: { controller: ReviewController; manualEntry?: ReactNode }) {
     const pending = controller.reviewResults.filter((entry) => !entry.accepted).sort((a, b) => a.id - b.id);
     const [selectedId, setSelectedId] = useState<number | null>(null);
     const [drafts, setDrafts] = useState<Record<number, CorrectionDraft>>({});
@@ -258,7 +259,10 @@ export function LootReview({ controller }: { controller: ReviewController }) {
                             </button>
                         </div>
                     </header>
-                    {status !== "recognized" && (
+                    {(selected.result.status === "failed" ||
+                        (selected.result.status === "withheld" &&
+                            selected.result.reason !== "item-not-recognized" &&
+                            selected.result.reason !== "quantity-not-recognized")) && (
                         <p className={styles.Reason}>{controller.resultDescription(selected.result)}</p>
                     )}
                     {ignoring?.id === selected.id && controller.ignoreReviewItem && (
@@ -339,14 +343,15 @@ export function LootReview({ controller }: { controller: ReviewController }) {
                         </div>
                     )}
                     {status === "dropped" && (
-                        <p className={styles.Unavailable}>
-                            No capture was retained. Use Add loot or expense to record any missing items.
-                        </p>
+                        <div key={selected.id}>
+                            <p className={styles.Unavailable}>The reader could not keep up. No images were saved.</p>
+                            {manualEntry}
+                        </div>
                     )}
                 </section>
             </div>
             <footer className={styles.Footer}>
-                <span>Unreviewed drops are not in your totals.</span>
+                <span>Excluded until added</span>
                 {controller.onOpenSelfImprovement && (
                     <button className="button subtle" type="button" onClick={controller.onOpenSelfImprovement}>
                         Self-improvement settings

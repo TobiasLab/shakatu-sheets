@@ -37,6 +37,7 @@ export function App() {
         tone: "idle",
         pendingReviews: 0,
     });
+    const [reviewingFinish, setReviewingFinish] = useState(false);
     const [view, setView] = useState<AppView>("live");
     const theme = usePersistedSetting<Theme>("dark", loadTheme, saveTheme, "theme");
     const spotPreferences = usePersistedSetting<SpotPreferences>(
@@ -111,10 +112,13 @@ export function App() {
             opacity: overlayOpacity.value,
             layout: overlayLayouts.value.active,
             options: overlayLayouts.value[overlayLayouts.value.active],
-            timerEnabled: persistedSession.databaseLoaded && !persistedSession.closing,
+            timerEnabled: persistedSession.databaseLoaded && !persistedSession.closing && !reviewingFinish,
             pendingReviews: captureStatus.pendingReviews,
         },
-        persistedSession.requestOverlayTimer,
+        (request) =>
+            reviewingFinish
+                ? "Finish review is open on the Grind desk."
+                : persistedSession.requestOverlayTimer(request),
     );
 
     function openCaptureSetup() {
@@ -167,8 +171,12 @@ export function App() {
                     <LiveSessionView
                         controller={liveSession}
                         saved={persistedSession.databaseStatus === "ready"}
+                        finishSaved={persistedSession.finishSaved}
+                        saveFailed={persistedSession.databaseStatus === "error"}
+                        onFinishReviewChange={setReviewingFinish}
                         selfImprovement={selfImprovement}
                         onOpenSelfImprovement={() => openSettings("self-improvement")}
+                        onOpenMarket={() => openSettings("market")}
                         lootFont={lootFont.value}
                         lootFontReady={lootFont.loaded && !lootFont.saving && !lootFont.error}
                         debugRoiSamples={debugRoiSamples.value}

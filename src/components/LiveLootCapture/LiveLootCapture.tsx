@@ -1,3 +1,4 @@
+import type { ReactNode } from "react";
 import type { LootAlignmentGuide, LootUiScale } from "../../recognition/displayCapture";
 import { FormField } from "../FormField/FormField";
 import { Icon } from "../Icon/Icon";
@@ -43,7 +44,13 @@ function AlignmentGuide({
         </div>
     );
 }
-export function LiveLootCapture({ controller }: { controller: ReturnType<typeof useLiveLootCapture> }) {
+export function LiveLootCapture({
+    controller,
+    manualEntry,
+}: {
+    controller: ReturnType<typeof useLiveLootCapture>;
+    manualEntry: ReactNode;
+}) {
     const {
         setupButton,
         setupOpen,
@@ -60,7 +67,6 @@ export function LiveLootCapture({ controller }: { controller: ReturnType<typeof 
         sourceWaiting,
         startCapture,
         databaseLoaded,
-        sessionStatus,
         error,
         previewToggleError,
         recognitionError,
@@ -210,11 +216,9 @@ export function LiveLootCapture({ controller }: { controller: ReturnType<typeof 
                     error={sampleCollectionError}
                 />
             )}
-            {!databaseLoaded ? (
+            {!databaseLoaded && (
                 <p className={styles.Note}>Screen capture is available after the active session finishes loading.</p>
-            ) : sessionStatus === "finished" ? (
-                <p className={styles.Note}>Start a new session to choose a capture source.</p>
-            ) : null}
+            )}
             {captureBackend === "windows" && (
                 <p className={styles.Note}>
                     Choose an SDR monitor or borderless game window. Align both loot areas after changing sources.
@@ -677,7 +681,7 @@ export function LiveLootCapture({ controller }: { controller: ReturnType<typeof 
             <div className={styles.RecognitionAnnouncements} aria-live="polite" aria-atomic="true">
                 {recognitionAnnouncement}
             </div>
-            <LootReview controller={controller} />
+            <LootReview controller={controller} manualEntry={manualEntry} />
         </section>
     );
 }

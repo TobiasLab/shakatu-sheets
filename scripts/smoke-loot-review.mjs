@@ -9,6 +9,7 @@ const harness = `import React, {useRef,useState} from 'react';
 import ReactDOM from 'react-dom/client';
 import {LootReview} from './components/LiveLootCapture/LootReview';
 import {FinishReviewDialog} from './views/LiveSession/FinishReviewDialog';
+import {ManualEntry} from './views/LiveSession/SessionTools';
 import {correctLiveLootReviewEntry,acceptLiveLootReviewEntry} from './recognition/liveLootReview';
 import './index.css';
 function entries(){
@@ -35,10 +36,14 @@ function Harness(){
  window.setDialogState=(state)=>{setPreparing(state==='preparing');setError(state==='error'?'Synthetic capture failure: '+ 'x'.repeat(240):'');};
  window.resolveFirst=()=>setReviews(current=>current.map(entry=>entry.id===10?{...entry,accepted:true}:entry));
  const keep=()=>dialog.current.close();
+ const trash={name:'Black Stone',unitPrice:100,valuation:'vendor'};
+ const desk={session:{id:'review',grindSpotId:'spot',region:'eu'},spot:{name:'Test spot',trash},drops:[trash],
+  editingDisabled:false,dropPrice:drop=>({price:drop.unitPrice,region:null}),addEntry:accept};
  return <main style={{maxWidth:1100,margin:'0 auto',padding:24}}>
   <header className='topbar'><h2 id='live-capture-heading' tabIndex={-1}>Loot capture</h2>
    <button className='button' id='finish-fixture' onClick={()=>dialog.current.showModal()}>Finish</button></header>
-  <LootReview controller={{reviewResults:reviews,omittedReviewResults:0,databaseLoaded:true,sessionStatus:'paused',
+  <ManualEntry controller={desk} visible/>
+  <LootReview manualEntry={<ManualEntry controller={desk} visible fromReview/>} controller={{reviewResults:reviews,omittedReviewResults:0,databaseLoaded:true,sessionStatus:'paused',
    itemDictionary:['Black Stone','Ancient Spirit Dust','Caphras Stone'],
    resultDescription:result=>result.status==='dropped'?'Recognition capacity was full.':result.status==='failed'?'The notification could not be read.':'The item or quantity could not be confirmed.',
    clearReviewResults:()=>setReviews([]),dismissReviewResult:id=>setReviews(current=>current.filter(entry=>entry.id!==id)),
@@ -56,7 +61,8 @@ function Harness(){
     setReviews(current=>current.map(entry=>entry.id===id?accepted:entry));
    }
   }}/>
-  <FinishReviewDialog dialogRef={dialog} preparing={preparing} error={error} unresolvedCount={reviews.filter(entry=>!entry.accepted).length} canFinish={true}
+  <FinishReviewDialog dialogRef={dialog} preparing={preparing} error={error} unresolvedCount={reviews.filter(entry=>!entry.accepted).length}
+   missedBatches={reviews.filter(entry=>!entry.accepted&&entry.result.status==='dropped').map(entry=>entry.result.count)} canFinish={true}
    onKeepOpen={keep} onReview={()=>{keep();document.getElementById('loot-review-heading')?.focus();}}
    onFinish={()=>{window.finished=true;keep();}}/>
  </main>;
@@ -123,7 +129,7 @@ async function click(selector) {
 }
 async function button(label) {
     const selector = await evaluate(
-        `(()=>{const el=[...document.querySelectorAll('button')].find(b=>b.textContent.trim()===${JSON.stringify(label)});if(!el)throw Error('Missing button');el.id='fixture-action';return '#fixture-action';})()`,
+        `(()=>{const el=[...(document.querySelector('dialog[open]')??document).querySelectorAll('button')].find(b=>b.getClientRects().length&&b.textContent.trim()===${JSON.stringify(label)});if(!el)throw Error('Missing button');el.id='fixture-action';return '#fixture-action';})()`,
     );
     await click(selector);
     await evaluate(`document.querySelector('#fixture-action')?.removeAttribute('id')`);
@@ -151,12 +157,18 @@ try {
     await send("Page.bringToFront");
     await until(`document.querySelectorAll('[data-review-entry]').length===5`);
     assert.equal(await evaluate(`document.querySelectorAll('#loot-review-detail form').length`), 1);
+    assert.equal(await evaluate(`document.querySelector('#loot-review-detail input').dataset.check`), "true");
     for (const theme of ["dark", "light"]) {
         await evaluate(`document.documentElement.dataset.theme='${theme}'`);
         await viewport(1280, 800);
         await screenshot(`review-${theme}`);
         await click("#finish-fixture");
         await screenshot(`finish-${theme}`);
+        assert.match(await evaluate("document.querySelector('dialog[open]').innerText"), /5 review entries remain/);
+        assert.match(
+            await evaluate("document.getElementById('finish-review-description').innerText"),
+            /4 individual entries and 1 batch of 4 missed notifications/,
+        );
         for (const width of [640, 320]) {
             await viewport(width, 420);
             await screenshot(`finish-${width}-${theme}`);
@@ -167,7 +179,7 @@ try {
                 "Finish controls fit short windows",
             );
         }
-        await button("Review drops");
+        await button("Review entries");
         assert.equal(await evaluate("document.activeElement.id"), "loot-review-heading");
         await viewport(640, 420);
         await screenshot(`review-640-${theme}`);
@@ -205,12 +217,12 @@ try {
     assert.equal(await evaluate("document.activeElement.id"), "review-select-11");
     assert.deepEqual(await evaluate("window.added"), [{ item: "Caphras Stone", quantity: 7 }]);
     await evaluate("window.retryDelay=300");
-    await button("Retry OCR");
+    await button("Read again");
     await click("#review-select-99");
     await until("window.retryAborted===true");
     assert.equal(await evaluate("window.added.length"), 1);
     await evaluate("window.retryDelay=30");
-    await button("Retry OCR");
+    await button("Read again");
     await until(`document.body.textContent.includes('Use suggestion')`);
     await button("Use suggestion");
     assert.equal(await evaluate("window.added.length"), 1);
@@ -226,15 +238,39 @@ try {
     assert.equal(await evaluate(`document.querySelectorAll('#loot-review-detail form').length`), 0);
     await button("Retry add");
     await until(`!document.querySelector('[data-review-entry="12"]')`);
+    await button("Add loot or expense");
+    await field('dialog[open] input[min="1"]', "37");
+    await click('dialog[open] button[aria-label="Close manual entry"]');
     await click("#review-select-14");
-    assert.equal(await evaluate(`document.querySelectorAll('#loot-review-detail form').length`), 0);
+    assert.equal(
+        await evaluate(
+            `[...document.querySelectorAll('#loot-review-detail form')].filter(el=>el.getClientRects().length).length`,
+        ),
+        0,
+    );
     await screenshot("review-dropped");
+    await button("Add loot manually");
+    assert.equal(await evaluate("document.activeElement.type"), "search");
+    assert.equal(await evaluate("document.querySelector('dialog[open] input[min]').value"), "1");
+    await field('dialog[open] input[min="1"]', "4");
+    await click('dialog[open] button[aria-label="Add to ledger"]');
+    assert.deepEqual(await evaluate("window.added.at(-1)"), { item: "Black Stone", quantity: 4 });
+    await field('dialog[open] input[min="1"]', "9");
+    await click('dialog[open] button[aria-label="Close manual entry"]');
+    await until("document.activeElement.textContent.trim()==='Add loot manually'");
+    assert(await evaluate("document.querySelector('#review-select-14')?.getAttribute('aria-pressed') === 'true'"));
+    await button("Add loot manually");
+    assert.equal(await evaluate("document.querySelector('dialog[open] input[min]').value"), "1");
+    await click('dialog[open] button[aria-label="Close manual entry"]');
+    await button("Add loot or expense");
+    assert.equal(await evaluate("document.querySelector('dialog[open] input[min]').value"), "37");
+    await click('dialog[open] button[aria-label="Close manual entry"]');
     await button("Dismiss");
     await click("#review-select-13");
     await screenshot("review-no-image");
     await button("Dismiss");
     await evaluate("window.failRetry=true");
-    await button("Retry OCR");
+    await button("Read again");
     await until(
         `document.querySelector('#loot-review-detail [role=status]')?.textContent.includes('Synthetic OCR failure')`,
     );
@@ -267,7 +303,7 @@ try {
         await screenshot(`finish-${state}`);
         assert.equal(
             await evaluate(
-                `[...document.querySelectorAll('dialog[open] button')].some(b=>b.textContent==='Finish without adding these drops')`,
+                `[...document.querySelectorAll('dialog[open] button')].some(b=>b.textContent==='Finish without these entries')`,
             ),
             false,
         );

@@ -1,8 +1,10 @@
 import { describe, expect, it } from "vitest";
+import { consumableCost } from "./consumablePreset";
 import {
     calculateQuantityPerHour,
     calculateTotals,
     createSession,
+    entryContribution,
     getElapsedMs,
     isActiveSessionStatus,
     mergedEntryQuantity,
@@ -54,7 +56,12 @@ describe("session timing", () => {
     it("does not mutate a finished session", () => {
         const finished = { ...createSession(), status: "finished" as const };
         const changed = reduceSession(finished, { type: "add-entry", entry: entry({}) });
-        const edited = reduceSession(finished, { type: "update-entry", id: "entry", quantity: 2, unitPrice: 200 });
+        const edited = reduceSession(finished, {
+            type: "update-entry",
+            id: "entry",
+            quantityChange: 1,
+            unitPrice: 200,
+        });
         const retimed = reduceSession(finished, { type: "set-elapsed", elapsedMs: 3_600_000 });
 
         expect(changed).toBe(finished);
@@ -71,17 +78,19 @@ describe("session timing", () => {
     it("starts new sessions at Aphrodon Temple and keeps the finished session's spot and region", () => {
         const fresh = createSession();
         const finished = { ...createSession("na", "zephyros-castle"), status: "finished" as const };
-        const next = reduceSession(finished, { type: "reset" });
+        const next = reduceSession(finished, { type: "reset", id: finished.id });
 
         expect(fresh.grindSpotId).toBe("aphrodon-temple");
         expect(next).toMatchObject({ status: "idle", region: "na", grindSpotId: "zephyros-castle", entries: [] });
         expect(next.id).not.toBe(finished.id);
     });
 
-    it("only resets finished sessions", () => {
+    it("only resets the matching finished session", () => {
         const running = { ...createSession(), status: "running" as const, startedAt: 1_000 };
 
-        expect(reduceSession(running, { type: "reset" })).toBe(running);
+        const finished = reduceSession(running, { type: "finish", now: 2_000 });
+        expect(reduceSession(running, { type: "reset", id: running.id })).toBe(running);
+        expect(reduceSession(finished, { type: "reset", id: "another-receipt" })).toBe(finished);
     });
 
     it("sets completed time and finishes a manually timed session", () => {
@@ -123,6 +132,25 @@ describe("session timing", () => {
 });
 
 describe("session totals", () => {
+    it("uses the recorded sale multiplier and deducts the full cost of expenses", () => {
+        expect(
+            entryContribution(
+                entry({ valuation: "market", quantity: 76, unitPrice: 2_280_000, saleMultiplier: 0.845 }),
+            ),
+        ).toBe(146_421_600);
+        const items = [
+            entry({ valuation: "market", unitPrice: 5, saleMultiplier: 0.65 }),
+            entry({ valuation: "market", unitPrice: 3, saleMultiplier: 0.85 }),
+            entry({ valuation: "vendor", unitPrice: 10 }),
+            entry({ valuation: "expense", unitPrice: 15, saleMultiplier: 0.5 }),
+        ];
+        const values = items.map(entryContribution);
+        expect(values[0]).toBe(3.25);
+        expect(values[2]).toBe(10);
+        expect(values[3]).toBe(-15);
+        expect(values.reduce((sum, amount) => sum + amount, 0)).toBeCloseTo(calculateTotals(items, 0).net);
+    });
+
     it("applies market tax and subtracts expenses", () => {
         const totals = calculateTotals(
             [
@@ -145,6 +173,24 @@ describe("session totals", () => {
 });
 
 describe("session entries", () => {
+    it("removes only the confirmed row and requires another confirmation after a merge", () => {
+        const first = entry({ quantity: 76 });
+        const other = entry({ id: "other", unitPrice: 200 });
+        const session = { ...createSession(), entries: [first, other] };
+        const removal = { type: "remove-entry" as const, entry: first };
+        const merged = reduceSession(session, {
+            type: "add-entry",
+            entry: entry({ id: "drop", source: "recognition" }),
+        });
+        expect(reduceSession(merged, removal)).toBe(merged);
+        expect(merged.entries[1].quantity).toBe(77);
+        const removed = reduceSession(merged, { type: "remove-entry", entry: merged.entries[1] });
+        expect(removed.entries).toEqual([other]);
+        expect(reduceSession(removed, removal)).toBe(removed);
+        const finished = { ...session, status: "finished" as const };
+        expect(reduceSession(finished, removal)).toBe(finished);
+    });
+
     it("aggregates matching entries and moves the updated row to the end", () => {
         const first = entry({ id: "first", name: "Caphras Stone", quantity: 2, createdAt: 1 });
         const other = entry({ id: "other", name: "Black Stone" });
@@ -182,10 +228,46 @@ describe("session entries", () => {
         expect(updated.entries).toHaveLength(2);
     });
 
+    it("keeps new captures when editing a quantity or price", () => {
+        const session = { ...createSession(), entries: [entry({ quantity: 76 })] };
+        const captured = reduceSession(session, { type: "add-entry", entry: entry({ id: "drop", quantity: 3 }) });
+        const updated = reduceSession(captured, {
+            type: "update-entry",
+            id: "entry",
+            quantityChange: 80 - 76,
+            unitPrice: 100,
+        });
+        const repriced = reduceSession(updated, {
+            type: "update-entry",
+            id: "entry",
+            quantityChange: 0,
+            unitPrice: 250,
+        });
+        expect(repriced.entries[0]).toMatchObject({ quantity: 83, unitPrice: 250 });
+        expect(
+            reduceSession(repriced, {
+                type: "update-entry",
+                id: "entry",
+                quantityChange: Number.MAX_SAFE_INTEGER,
+                unitPrice: 250,
+            }),
+        ).toBe(repriced);
+    });
+
     it("updates valid quantities and prices while rejecting invalid edits", () => {
         const session = { ...createSession(), entries: [entry({})] };
-        const updated = reduceSession(session, { type: "update-entry", id: "entry", quantity: 12, unitPrice: 250 });
-        const rejected = reduceSession(updated, { type: "update-entry", id: "entry", quantity: 0, unitPrice: 250 });
+        const updated = reduceSession(session, {
+            type: "update-entry",
+            id: "entry",
+            quantityChange: 11,
+            unitPrice: 250,
+        });
+        const rejected = reduceSession(updated, {
+            type: "update-entry",
+            id: "entry",
+            quantityChange: -12,
+            unitPrice: 250,
+        });
 
         expect(updated.entries[0]).toMatchObject({ quantity: 12, unitPrice: 250 });
         expect(rejected).toBe(updated);
@@ -202,6 +284,28 @@ describe("consumable preset application", () => {
             quantity,
             unitPrice: 100,
         });
+
+    it("previews the net change from tagged expenses alone and preserves ordinary entries", () => {
+        const loot = entry({
+            name: "Caphras Stone",
+            quantity: 76,
+            unitPrice: 2_280_000,
+            valuation: "market",
+            saleMultiplier: 0.845,
+        });
+        const ordinary = entry({ id: "repair", valuation: "expense", unitPrice: 15_000 });
+        const daily = [
+            { ...consumable("draught", 4), unitPrice: 7_350_000 },
+            { ...consumable("meal", 1), garmothConsumableId: 2, unitPrice: 1_800_000 },
+        ];
+        const replacement = [{ ...daily[0], id: "new", quantity: 2 }];
+        const initial = { ...createSession(), entries: [loot, ordinary, ...daily] };
+        const preview = consumableCost(daily) - consumableCost(replacement);
+        expect(preview).toBe(16_500_000);
+        const changed = reduceSession(initial, { type: "apply-consumables", entries: replacement });
+        expect(changed.entries).toEqual([loot, ordinary, ...replacement]);
+        expect(calculateTotals(changed.entries, 0).net - calculateTotals(initial.entries, 0).net).toBe(preview);
+    });
 
     it("replaces consumables atomically without duplicating them or removing manual expenses", () => {
         const manual = entry({ id: "manual", name: "Perfume of Envy", valuation: "expense" });
@@ -225,7 +329,12 @@ describe("consumable preset application", () => {
 
     it("preserves consumable identity when editing quantity or price and leaves finished sessions immutable", () => {
         const initial = { ...createSession(), entries: [consumable()] };
-        const changed = reduceSession(initial, { type: "update-entry", id: "consumable", quantity: 2, unitPrice: 50 });
+        const changed = reduceSession(initial, {
+            type: "update-entry",
+            id: "consumable",
+            quantityChange: -1,
+            unitPrice: 50,
+        });
         expect(changed.entries[0]).toMatchObject({ quantity: 2, unitPrice: 50, garmothConsumableId: 1411 });
         const finished = { ...changed, status: "finished" as const };
         expect(reduceSession(finished, { type: "apply-consumables", entries: [consumable()] })).toBe(finished);
@@ -237,7 +346,7 @@ describe("consumable preset application", () => {
             reduceSession(initial, {
                 type: "update-entry",
                 id: "consumable",
-                quantity: 3,
+                quantityChange: 0,
                 unitPrice: Number.MAX_SAFE_INTEGER,
             }),
         ).toBe(initial);
