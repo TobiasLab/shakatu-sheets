@@ -92,7 +92,13 @@ async function clearHistoryFilters() {
     await click("Clear filters");
 }
 async function press(key, code, windowsVirtualKeyCode) {
-    await send("Input.dispatchKeyEvent", { type: "keyDown", key, code, windowsVirtualKeyCode });
+    await send("Input.dispatchKeyEvent", {
+        type: "keyDown",
+        key,
+        code,
+        windowsVirtualKeyCode,
+        text: key === "Enter" ? "\r" : undefined,
+    });
     await send("Input.dispatchKeyEvent", { type: "keyUp", key, code, windowsVirtualKeyCode });
 }
 await send("Runtime.enable");
@@ -111,6 +117,10 @@ await send("Page.addScriptToEvaluateOnNewDocument", {
     const listeners = new Map();
     window.__TAURI_EVENT_PLUGIN_INTERNALS__ = { unregisterListener(event, id) { listeners.delete(id); } };
     window.__resize = () => { for (const [id, args] of listeners) if (args.event === "tauri://resize") callbacks.get(args.handler)?.({event: args.event, payload:{width:1280,height:820}, id}); };
+    window.__resumeOverlay = () => {
+        for (const [id, args] of listeners) if (args.event === "session-overlay-timer-request")
+            callbacks.get(args.handler)?.({event: args.event, payload: {requestId:"test-resume", sessionId:window.__session.id, action:"resume"}, id});
+    };
     window.__minimized = false;
     window.__maximized = false;
     window.__TAURI_INTERNALS__ = {
@@ -120,7 +130,13 @@ await send("Page.addScriptToEvaluateOnNewDocument", {
         async invoke(command, args = {}) {
             calls.push({ command, args });
             if (command === "plugin:window|get_all_windows") return [];
+            if (command === "plugin:event|emit_to") return;
             if (command === "load_active_session") {
+                if (new URLSearchParams(location.search).has("startup-failure")) {
+                    if (!args.retry || !window.__recover) throw Error("Synthetic database unavailable");
+                    if (window.__emptyRecovery) return null;
+                    return {id:"restored",status:"paused",region:"na",grindSpotId:"sycraia-lower-revamp",startedAt:null,elapsedMs:45000,entries:[]};
+                }
                 if (new URLSearchParams(location.search).has("history-startup")) {
                     return new Promise(resolve => { window.__restoreHistorySession = resolve; });
                 }
@@ -249,10 +265,10 @@ await send("Page.addScriptToEvaluateOnNewDocument", {
             if (command === "native_capture_capabilities") return { backend: ${JSON.stringify(backend)}, available: true, reason: null, debugRoiSamples: true };
             if (command === "load_loot_capture_settings") return null;
             if (command === "load_garmoth_settings") {
+                if (window.__failSettings) throw Error("Synthetic settings read failure");
                 if (new URLSearchParams(location.search).has("supplemental-drops")) {
                     return { apiKeyConfigured: true, characterIds: [1], characters: [{id:1,name:"Fixture character"}], selectedCharacterId: 1, buffIds: [2, 8] };
                 }
-                if (window.__failSettings) throw Error("Synthetic settings read failure");
                 return { apiKeyConfigured: window.__keyConfigured ?? false, characterIds: [], characters: [], selectedCharacterId: null };
             }
             if (command === "save_garmoth_api_key") { window.__keyConfigured = true; return; }
@@ -265,6 +281,10 @@ await send("Page.addScriptToEvaluateOnNewDocument", {
             }
             if (command === "upload_garmoth_session") {
                 const record = window.__historyRecords.find(r => r.session.id === args.input.sessionId);
+                if (window.__failAfterCorrection) {
+                    record.session = {...record.session, entries:[...record.session.entries.filter(e=>!e.garmothConsumableId), ...args.input.consumableEntries]};
+                    return {status:"failed",message:"Synthetic upload failure",savedSession:record.session};
+                }
                 record.garmothUploadStatus = "success";
                 return {status:"success",message:"Session uploaded to Garmoth.",savedSession:null};
             }
@@ -273,8 +293,20 @@ await send("Page.addScriptToEvaluateOnNewDocument", {
                 if (window.__failPresets) throw Error("Synthetic preset read failure");
                 return window.__presets ?? [];
             }
-            if (command === "save_consumable_presets") { window.__presets = args.presets; return; }
-            if (command === "save_session") { window.__session = args.session; return; }
+            if (command === "save_consumable_presets") {
+                if (window.__holdPresetWrite) await new Promise(resolve => { window.__releasePresetWrite = resolve; });
+                window.__presets = args.presets;
+                return;
+            }
+            if (command === "save_session") {
+                if (args.session.status === "finished") {
+                    if (window.__holdFinish) await new Promise(resolve => { window.__releaseFinish = resolve; });
+                    if (window.__failFinish) throw Error("Synthetic final save failure");
+                    if (window.__recordFinished) window.__historyRecords = [{session:args.session, finishedAt:Date.now(), garmothUploadStatus:null}];
+                }
+                window.__session = args.session;
+                return;
+            }
             if (command === "start_native_display_capture") {
                 window.__capture = args.frames;
                 const frame = new ArrayBuffer(40 + 640 * ${previewHeight} * 4);
@@ -476,8 +508,9 @@ try {
         await until("document.body.textContent.includes('Synthetic settings read failure')");
         assert(
             await evaluate(
-                "document.querySelector('input[name=apiKey]').closest('form').querySelector('[role=alert]') !== null",
+                "!document.querySelector('input[name=apiKey]') && !!document.querySelector('form [role=alert]')",
             ),
+            "A failed read must not expose key replacement as first setup",
         );
         assert(
             await evaluate("document.body.textContent.includes('Unavailable')"),
@@ -488,17 +521,33 @@ try {
         await until("!document.querySelector('input[name=apiKey]').disabled");
         await setField('input[name="apiKey"]', "synthetic-ui-test-key");
         await click("Validate and save key");
-        await until(
-            "document.querySelector('input[name=apiKey]').closest('form').textContent.includes('API key validated')",
-        );
+        await until("document.body.textContent.includes('API key validated')");
+        assert(await evaluate("!document.querySelector('input[name=apiKey]')"));
+        await click("Replace key");
         assert.equal(await evaluate("document.querySelector('input[name=apiKey]').value"), "");
         assert(
             await evaluate("document.querySelector('input[name=apiKey]').labels[0].textContent.includes('API key')"),
         );
         await screenshot("settings-key-feedback");
+        await setField('input[name="apiKey"]', "second-synthetic-key");
+        await evaluate("window.__failSettings = true");
+        await click("Validate and save key");
+        await until("document.body.innerText.includes('Settings could not be reloaded')");
+        assert(
+            await evaluate(
+                "!document.querySelector('input[name=apiKey]') && document.body.innerText.includes('API key validated')",
+            ),
+        );
+        await evaluate("window.__failSettings = false");
+        await click("Retry settings");
+        await until("document.body.innerText.includes('Replace key')");
+        await evaluate(`document.querySelector('a[href="#session-overlay"]').click()`);
+        await until(
+            `document.activeElement.id === "session-overlay-title" && document.querySelector('a[href="#session-overlay"]').ariaCurrent === "location"`,
+        );
         await evaluate("window.__keyConfigured = false");
-        await click("Grind desk");
         await evaluate("window.__holdPresets = true; window.__failPresets = true");
+        await click("Grind desk");
         await click("Apply preset");
         await until("document.querySelector('dialog[open]').textContent.includes('Loading presets')");
         assert(!(await evaluate("document.querySelector('dialog[open]').textContent.includes('No EU presets')")));
@@ -535,7 +584,7 @@ try {
         await send("Emulation.setEmulatedMedia", {
             features: [{ name: "prefers-reduced-motion", value: "reduce" }],
         });
-        await click("Import a screenshot");
+        await click("Import Marni screenshot");
         assert(
             await evaluate(`document.querySelector('dialog[open]').getAnimations().length === 0 &&
                 getComputedStyle(document.querySelector('[aria-label="Close screenshot import"]'))
@@ -558,7 +607,7 @@ try {
             await evaluate(`(() => {
                 const spot = document.querySelector('[aria-label="Grind spot"]');
                 return spot && [...spot.querySelectorAll('button')].every(button => button.getClientRects().length === 0) &&
-                    spot.textContent.includes('Grind spot locked for this session');
+                    spot.textContent.includes(' · Locked');
             })()`),
             "The spot stays visible while selection controls disappear once time is recorded",
         );
@@ -1034,9 +1083,10 @@ try {
             "Switching to Analytics does not reload the session list",
         );
         const everySpot = await evaluate(`${analyticsPanel}.innerText`);
-        assert.match(everySpot, /Base silver \/ hour\s+12\.5M\/h/, "Base excludes rare drops and pools tracked time");
+        assert.match(everySpot, /Base after costs\s+12\.5M\/h/, "Base excludes rare drops and pools tracked time");
         assert.match(everySpot, /Rare drops \/ hour\s+50M\/h/);
         assert.match(everySpot, /Rare share of loot\s+80%/);
+        assert.match(everySpot, /Range 10M – 210M\/h/, "The plot excludes untimed sessions");
         assert.match(everySpot, /Choose a grind spot to see its pacing and items/);
         assert.deepEqual(
             await evaluate("window.__calls.filter(c => c.command === 'load_history_analytics').at(-1).args.query"),
@@ -1166,7 +1216,7 @@ try {
             "A failed session list leaves analytics that loaded",
         );
         await evaluate("window.__failSessionList = false");
-        await click("Reload");
+        await click("Retry overview");
         await until("document.querySelector('[aria-label=\"Filtered history summary\"]') !== null");
         await setHistoryFilter('input[type="date"]', "2030-01-01");
         await until('document.body.innerText.includes("No sessions match these filters")');
@@ -1175,8 +1225,9 @@ try {
         assert.equal(await evaluate('document.activeElement.getAttribute("aria-label")'), "Grind spot");
         await setHistoryFilter('select[aria-label="Grind spot"]', "sycraia-lower-revamp");
         await until(`${analyticsPanel}?.innerText.includes("Items per hour")`);
+        await until(`document.querySelector('[aria-label="Imported market prices"]') !== null`);
         const oneSpot = await evaluate(`${analyticsPanel}.innerText`);
-        assert.match(oneSpot, /Base silver \/ hour\s+13\.33M\/h/, "Untimed sessions add no rate");
+        assert.match(oneSpot, /Base after costs\s+13\.33M\/h/, "Untimed sessions add no rate");
         assert.match(oneSpot, /Rare drops \/ hour\s+66\.67M\/h/);
         assert.deepEqual(
             await evaluate(
@@ -1188,11 +1239,11 @@ try {
             ],
             "Items rate over every timed session at the spot",
         );
-        assert.match(oneSpot, /Consumables \/ hour\s+0\/h\s+0% of loot/, "No expenses cost nothing");
+        assert.match(oneSpot, /Costs \/ hour\s+0\/h\s+0% of loot/, "No expenses cost nothing");
         assert.equal(
-            oneSpot.includes("today's prices") || oneSpot.includes("Today / hour"),
+            oneSpot.includes("Net / h at saved") || oneSpot.includes("Repriced / h"),
             false,
-            "Without loot that has a market price, today's values are left out",
+            "Without loot that has a market price, repriced values are left out",
         );
         assert.deepEqual(
             await evaluate(
@@ -1209,6 +1260,22 @@ try {
             "eu",
         );
         const sectionOpen = (label) => `document.querySelector('details[aria-label="${label}"]')?.open`;
+        assert.equal(await evaluate(sectionOpen("Grind spot comparisons")), true);
+        const filterScope = `document.querySelector('[aria-label="Analytics filters"]')`;
+        await evaluate(`document.querySelector('[aria-label="Item rates table"]').scrollIntoView({block:"center"})`);
+        await until(`${filterScope}?.innerText.includes("3 sessions")`);
+        assert.match(
+            await evaluate(`${filterScope}.innerText`),
+            /EU\s+Sycraia Ruins Lower Level\s+3 sessions ·\s+All dates/,
+        );
+        await evaluate(`${ratePlot}.focus({preventScroll:true}); ${ratePlot}.scrollIntoView({block:"start"})`);
+        assert(
+            await evaluate(`${ratePlot}.getBoundingClientRect().top >= ${filterScope}.getBoundingClientRect().bottom`),
+            "The sticky scope leaves a focused chart visible",
+        );
+        await evaluate(`${filterScope}.querySelector('button').focus()`);
+        await press("Enter", "Enter", 13);
+        await until(`!${filterScope} && document.activeElement?.getAttribute("aria-label") === "Grind spot"`);
         for (const label of ["Items per hour", "Market prices", "Rare drops", "Rare drop log"]) {
             assert.equal(await evaluate(sectionOpen(label)), true, `${label} starts open`);
         }
@@ -1291,6 +1358,33 @@ try {
             deviceScaleFactor: 1,
             mobile: false,
         });
+        await evaluate(`(() => {
+            const newest = window.__historyRecords.at(-1);
+            newest.session.elapsedMs = 3600000;
+            Object.assign(newest.session.entries[0], {name:'Caphras Stone',quantity:76,unitPrice:2280000,valuation:'market',saleMultiplier:0.845});
+            for (let i = 0; i < 4; i++) {
+                const id = 'extra-spot-' + i;
+                window.__historyRecords.push({...newest, session:{...newest.session, id, grindSpotId:id}});
+            }
+        })()`);
+        await click("Reload");
+        await until(`${analyticsPanel}?.innerText.includes("Repriced / h")`);
+        assert.match(await evaluate(`${analyticsPanel}.innerText`), /Net \/ h at saved EU prices/);
+        assert.equal(await evaluate(sectionOpen("Grind spot comparisons")), false, "Six spots start folded");
+        await click("Sessions");
+        const receiptItems = `document.querySelector('[aria-label="Recorded items"]')`;
+        await until(`${receiptItems}?.innerText.includes("Caphras Stone")`);
+        assert.match(
+            await evaluate(`${receiptItems}.innerText`),
+            /146\.42M\s+173\.28M gross/,
+            "The receipt keeps recorded prices",
+        );
+        const compare = `document.querySelector('details[aria-label="Grind spot comparisons"] summary')`;
+        await evaluate(`${compare}.focus(); ${compare}.click()`);
+        await until(`${sectionOpen("Grind spot comparisons")} && document.activeElement === ${compare}`);
+        await click("Analytics");
+        await until(`${analyticsPanel}?.innerText.includes("Repriced / h")`);
+        assert.equal(await evaluate(sectionOpen("Grind spot comparisons")), true, "Expansion survives tab changes");
         await click("Sessions");
         await evaluate("window.__historyRecords = window.__sessionRecords");
         await setHistoryFilter('select[aria-label="Grind spot"]', "all");
@@ -1483,17 +1577,39 @@ try {
             console.log(`Synthetic capture soak: ${after - before} frames acknowledged over ${seconds}s`);
         }
         await screenshot("desk-running");
+        await click("Import Marni screenshot");
+        assert(
+            await evaluate(
+                "document.querySelector('dialog[open]').textContent.includes('Could not decode screenshot')",
+            ),
+            "Navigation must preserve and expose screenshot state while the session is active",
+        );
+        await click("Close screenshot import");
+        await evaluate("window.__holdFinish = true; window.__failFinish = true");
         await click("Finish");
         await until("window.__calls.filter(c => c.command === 'stop_native_display_capture').length === 1");
         await evaluate("window.__emitFrame()");
-        await delay(100);
-        assert(
-            await evaluate("document.body.textContent.includes('Capture off')"),
-            "Late frames must not revive a finished capture",
+        await until("typeof window.__releaseFinish === 'function'");
+        assert(await evaluate("document.body.innerText.includes('Saving session…')"));
+        assert(!(await evaluate("document.body.innerText.includes('Session complete')")));
+        await evaluate("window.__holdFinish = false; window.__releaseFinish()");
+        await until("document.body.innerText.includes('Synthetic final save failure')");
+        assert(!(await evaluate("document.body.innerText.includes('New session')")));
+        await evaluate("window.__recordFinished=true; window.__historyRecords=[]");
+        await click("History");
+        await until("document.body.innerText.includes('No completed sessions yet')");
+        await evaluate(
+            `window.__failFinish = false; [...document.querySelectorAll('button')].find(b => b.textContent==='Retry save').click()`,
         );
+        await until("document.body.innerText.includes('1–1 of 1 sessions')");
+        await evaluate("window.__recordFinished=false; delete window.__historyRecords");
+        await click("Grind desk");
+        await until("document.activeElement.getAttribute('aria-label') === 'Session complete'");
         assert(
-            await evaluate("document.body.textContent.includes('Could not decode screenshot')"),
-            "Navigation must preserve screenshot state within the same session",
+            await evaluate(
+                `!document.getElementById('live-capture-heading') && !document.querySelector('[aria-label="Close manual entry"]')`,
+            ),
+            "Late frames must not revive a finished capture or its editing tools",
         );
         await click("New session");
         assert(
@@ -1577,7 +1693,7 @@ try {
         );
         assert.equal(
             await evaluate("document.querySelector('dialog[open] input[placeholder=Required]').value"),
-            "5000",
+            "5,000",
         );
         await evaluate("document.querySelector('dialog[open] form').requestSubmit()");
         await until("window.__session.entries.length === 2");
@@ -1595,14 +1711,14 @@ try {
             "Dismissal must restore the opener",
         );
         await click("Settings");
-        await until("document.querySelector('#market').textContent.includes('No EU prices saved')");
+        await until("document.querySelector('#market').textContent.includes('No saved EU prices')");
         await click("Fetch EU prices");
-        await until("document.querySelector('#market').textContent.includes('EU prices from')");
+        await until("document.querySelector('#market').textContent.includes('Using saved EU prices')");
         await setField('#market select[aria-label="Region"]', "na");
         await until("window.__session.region === 'na'");
-        await until("document.querySelector('#market').textContent.includes('Using EU prices from')");
+        await until("document.querySelector('#market').textContent.includes('Using EU prices for this NA session')");
         await click("Fetch NA prices");
-        await until("document.querySelector('#market').textContent.includes('NA prices from')");
+        await until("document.querySelector('#market').textContent.includes('Using saved NA prices')");
         const savedPrices = await evaluate("JSON.stringify(window.__marketPrices.na)");
         await evaluate("window.__failPrices = true");
         await click("Refresh prices");
@@ -1620,7 +1736,7 @@ try {
         assert.equal(await evaluate("document.activeElement.placeholder"), "e.g. Elixir rotation");
         assert.equal(
             await evaluate("document.querySelector('dialog[open] input[placeholder=Required]').value"),
-            "5000",
+            "5,000",
             "Changing market region must preserve an expense draft's price",
         );
         await click("Close manual entry");
@@ -1752,7 +1868,7 @@ try {
         assert.equal(await evaluate("document.querySelector('dialog[open] input[min=\"1\"]').value"), "1");
         assert.equal(
             await evaluate("document.querySelector('dialog[open] input[placeholder=Required]').value"),
-            "107900",
+            "107,900",
         );
         await evaluate("document.querySelector('dialog[open] form').requestSubmit()");
         await until("window.__session.entries.length === 1");
@@ -1817,7 +1933,7 @@ try {
         await until(`${reviewEntries}.length === 3`, 30_000);
         console.info(`Synthetic OCR review completed in ${Date.now() - reviewStartedAt} ms`);
         const entriesBeforeReview = await evaluate("window.__session.entries.length");
-        await click("Retry OCR");
+        await click("Read again");
         await click("Dismiss");
         await until(`${reviewEntries}.length === 2`);
         await delay(300);
@@ -1826,7 +1942,7 @@ try {
             entriesBeforeReview,
             "Dismissing a retry must not add loot",
         );
-        await click(await evaluate("document.querySelector('header button[aria-label$=attention]').ariaLabel"));
+        await click(await evaluate("document.querySelector('header button[aria-label$=review]').ariaLabel"));
         assert.equal(await evaluate("document.activeElement.id"), "loot-review-heading");
         assert.equal(
             await evaluate("document.scrollingElement.scrollTop"),
@@ -1839,7 +1955,7 @@ try {
             await delay(65);
         }
         await click("Finish");
-        await until("document.querySelector('#finish-review-title')?.textContent === 'Review before finishing'");
+        await until("document.querySelector('#finish-review-title')?.textContent === 'Finish this session?'");
         await until("window.__session.status === 'paused'");
         assert.equal(
             await evaluate(`${reviewEntries}.length`),
@@ -1847,12 +1963,17 @@ try {
             "Finishing must drain the final notification and retain unresolved captures",
         );
         assert(await evaluate("document.querySelector('dialog[open]').contains(document.activeElement)"));
+        await evaluate("window.__resumeOverlay()");
+        await until(
+            "window.__calls.some(c=>c.args.event==='session-overlay-timer-result' && c.args.payload.error?.includes('Finish review'))",
+        );
+        assert.equal(await evaluate("window.__session.status"), "paused");
         await screenshot("finish-review");
         await press("Escape", "Escape", 27);
         assert.equal(await evaluate("window.__session.status"), "paused", "Escape must keep the session open");
         await click("Finish");
-        await until("document.querySelector('#finish-review-title')?.textContent === 'Review before finishing'");
-        await click("Review drops");
+        await until("document.querySelector('#finish-review-title')?.textContent === 'Finish this session?'");
+        await click("Review entries");
         assert.equal(await evaluate("document.activeElement.id"), "loot-review-heading");
         const reviewForm = "document.querySelector('#loot-review-detail form')";
         await evaluate(`(${reviewForm}).querySelector('select').setAttribute('id','review-item-test')`);
@@ -1863,8 +1984,8 @@ try {
         await until(`${reviewEntries}.length === 2`);
         await until("window.__session.entries.some(e=>e.name==='Ancient Spirit Dust' && e.quantity===2)");
         await click("Finish");
-        await until("document.querySelector('#finish-review-title')?.textContent === 'Review before finishing'");
-        await click("Finish without adding these drops");
+        await until("document.querySelector('#finish-review-title')?.textContent === 'Finish this session?'");
+        await click("Finish without these entries");
         await until("window.__session.status === 'finished'");
         assert.equal(
             await evaluate("window.__session.entries.length"),
@@ -1881,7 +2002,45 @@ try {
             "A finished session's grind spot shows its lock note instead of a way to change it",
         );
         assert(await evaluate("document.querySelector('#region-locked').textContent.includes('Start a new session')"));
+        assert(
+            await evaluate(
+                "document.body.innerText.includes('Start a new session to choose a capture source.') && !document.body.innerText.includes('Go to capture setup')",
+            ),
+        );
         assert.equal(errors.length, 0, JSON.stringify(errors));
+        await send("Page.navigate", { url: `${appUrl}?startup-failure=1&preference-load-failure=1` });
+        await until("document.activeElement?.textContent === 'Try again'");
+        await click("Technical details");
+        await click("Try again");
+        await until(
+            "document.body.innerText.includes('Synthetic database unavailable') && document.activeElement.textContent === 'Try again'",
+        );
+        assert(!(await evaluate("window.__calls.some(c => c.command==='save_session')")));
+        await evaluate("window.__recover = true; window.__preferencesAvailable = true; window.__theme = 'light'");
+        await click("Try again");
+        await until("window.__session?.id === 'restored' && document.documentElement.dataset.theme === 'light'");
+        assert.equal(await evaluate("window.__session.elapsedMs"), 45000);
+        assert.equal(await evaluate("window.__session.status"), "paused");
+        assert(
+            await evaluate(
+                "window.__calls.filter(c => c.command==='save_session').every(c => c.args.session.id === 'restored')",
+            ),
+        );
+        await send("Page.navigate", { url: `${appUrl}?startup-failure=1` });
+        await until("document.activeElement?.textContent === 'Try again'");
+        await evaluate("window.__recover=true; window.__emptyRecovery=true; window.__failHistory=true");
+        await click("Try again");
+        await until("document.body.textContent.includes('Synthetic history read failure')");
+        await evaluate("window.__failHistory=false");
+        await click("Try again");
+        await until("document.body.innerText.includes('Start timer')");
+        await delay(200);
+        assert(
+            !(await evaluate("window.__calls.some(c => c.command==='save_session')")),
+            "Recovery never writes an empty session",
+        );
+        await click("Start timer");
+        await until("window.__session?.status==='running'");
         await send("Page.navigate", { url: `${appUrl}?history-startup=1` });
         await until('typeof window.__restoreHistorySession === "function"');
         await click("History");
@@ -1947,7 +2106,7 @@ try {
         await until("window.__session?.status === 'idle'");
         await click("Settings");
         await click("Fetch EU prices");
-        await until("document.querySelector('#market').textContent.includes('EU prices from')");
+        await until("document.querySelector('#market').textContent.includes('Using saved EU prices')");
         assert(
             await evaluate(
                 "window.__calls.find(c => c.command === 'fetch_market_prices').args.itemIds.includes(50807)",
@@ -2007,10 +2166,18 @@ try {
         );
         assert.equal(await evaluate("JSON.stringify(window.__session.entries)"), supplementalEntries);
         await click("Upload to Garmoth");
-        await until(
-            "document.querySelector('dialog[open]')?.innerText.includes('Session totals still include these items.')",
-        );
+        await until("/items? omitted/.test(document.querySelector('dialog[open]')?.innerText)");
         await screenshot("supplemental-upload-review");
+        assert(
+            await evaluate(`(() => {
+            const footer = document.querySelector("dialog[open] footer");
+            const review = footer.previousElementSibling;
+            return /Fixture character\\s+· EU/.test(review.innerText) && /items? omitted/.test(review.innerText) && review.innerText.includes("Value included in uploaded totals")
+                && !footer.querySelector("input[type=checkbox]").checked
+                && review.getBoundingClientRect().top > 0 && footer.getBoundingClientRect().bottom <= innerHeight;
+        })()`),
+            "The upload destination, omissions and private default are visible together",
+        );
         const buffHeading =
             "[...document.querySelectorAll('dialog[open] h2')].find(h => h.textContent === 'Drop buffs')";
         const pressedBuffs = `[...${buffHeading}.closest('section').querySelectorAll('button[aria-pressed="true"]')].map(b => b.textContent.trim()).join(',')`;
@@ -2089,7 +2256,80 @@ try {
             ),
             [false, true, false, true],
         );
-        await evaluate("window.__failResolve = false");
+        await evaluate(`window.__failResolve = false; window.__historyRecords[0].garmothUploadStatus=null;
+            window.__presets=[500000,350000].map((price,index)=>({id:'preset'+index,name:'Preset '+index,region:'eu',
+                items:[{itemId:1411,name:"Perfume of Envy",quantity:2,unitPrice:price}]}));
+            window.__failAfterCorrection=true`);
+        await click("Reload");
+        await click("Upload to Garmoth");
+        const choosePreset = async (index) => {
+            await evaluate(
+                `[...document.querySelectorAll("dialog[open] button strong")].find(b=>b.textContent==='Preset ${index}').click()`,
+            );
+            await delay(50);
+        };
+        const uploadButton = "document.querySelector('dialog[open] footer .primary-button')";
+        await until("document.querySelector('dialog[open]')?.innerText.includes('Preset 0')");
+        await choosePreset(0);
+        await choosePreset(1);
+        assert(await evaluate(`${uploadButton}.disabled`), "A pending replacement cannot send the prior preset");
+        await click("Cancel");
+        assert(!(await evaluate(`${uploadButton}.disabled`)));
+        await choosePreset(1);
+        await click("Apply preset");
+        await until("document.querySelector('dialog[open]').innerText.includes('will be saved locally')");
+        const saves = "window.__calls.filter(c=>c.command==='save_session').length";
+        const saveCount = await evaluate(saves);
+        await click("Upload to Garmoth");
+        await until("document.querySelector('dialog[open]').innerText.includes('Synthetic upload failure')");
+        assert(
+            await evaluate("document.querySelector('dialog[open]').innerText.includes('Consumables saved locally')"),
+        );
+        await click("Close Garmoth upload");
+        await click("Grind desk");
+        await until("document.body.innerText.includes('Session complete')");
+        assert.equal(await evaluate(saves), saveCount, "History already saved these costs");
+        assert.equal(await evaluate("window.__historyRecords[0].session.entries.at(-1).unitPrice"), 350000);
+
+        await evaluate("window.confirm = () => true; window.__deletedId = window.__historyRecords[0].session.id");
+        await click("History");
+        await until('document.body.innerText.includes("1–1 of 1 sessions")');
+        await click("Delete");
+        await until(
+            "window.__historyRecords.length === 0 && window.__session.id !== window.__deletedId && window.__session.status === 'idle'",
+        );
+        await click("Grind desk");
+        assert(!(await evaluate("document.body.innerText.includes('Session complete')")));
+        assert.equal(await evaluate(saves), saveCount + 1, "Only a fresh session is saved after deleting the receipt");
+
+        const presetSelect = "#consumables select:has(option[value=preset0])";
+        const presetPrice = `document.querySelector('#consumables input[aria-label="Unit price for Perfume of Envy"]')`;
+        await click("Settings");
+        await until(`document.querySelector('${presetSelect}') !== null`);
+        await setField(presetSelect, "preset0");
+        await click("Remove Perfume of Envy");
+        await click("Revert changes");
+        assert.equal(await evaluate(`${presetPrice}.value`), "500,000");
+        await setField('#consumables input[aria-label="Unit price for Perfume of Envy"]', "520000");
+        await setField(presetSelect, "preset1");
+        assert.equal(await evaluate(`${presetPrice}.value`), "350,000");
+        await setField("#consumables select", "na");
+        await setField("#consumables select", "eu");
+        await setField(presetSelect, "preset0");
+        assert.equal(await evaluate(`${presetPrice}.value`), "520,000");
+        await evaluate("window.__holdPresetWrite = true");
+        await click("Save changes");
+        await until("typeof window.__releasePresetWrite === 'function'");
+        await click("Grind desk");
+        await click("Settings");
+        assert(
+            await evaluate("document.querySelector('#consumables select').disabled"),
+            "A remount waits for the pending save",
+        );
+        await evaluate("window.__holdPresetWrite = false; window.__releasePresetWrite()");
+        await until(`document.querySelector('${presetSelect}') !== null`);
+        await setField(presetSelect, "preset0");
+        assert.equal(await evaluate(`${presetPrice}.value`), "520,000");
         assert.equal(errors.length, 0, JSON.stringify(errors));
         console.log(
             `UI smoke passed: timer, navigation, capture lifecycle, preview suppression, diagnostics, screenshot state, dialog focus, expense price isolation, new-session reset, ledger editing/filtering, history filters, themes, compact screens. Screenshots: ${output}`,

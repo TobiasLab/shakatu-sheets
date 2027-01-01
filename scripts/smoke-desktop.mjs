@@ -14,7 +14,8 @@ const temporary = await mkdtemp(join(tmpdir(), "shakatu-desktop-"));
 const local = join(temporary, "local");
 const roaming = join(temporary, "roaming");
 await Promise.all([mkdir(local), mkdir(roaming)]);
-const driver = spawn(process.platform === "win32" ? "tauri-driver.exe" : "tauri-driver", ["--port", "4445"], {
+// The native browser driver uses 4445. Keep the Tauri proxy on its own port.
+const driver = spawn(process.platform === "win32" ? "tauri-driver.exe" : "tauri-driver", ["--port", "4444"], {
     env: {
         ...process.env,
         SHAKATU_DATA_DIR: roaming,
@@ -27,7 +28,7 @@ driver.on("error", (error) => {
     driverFailure = error;
 });
 const driverExited = new Promise((resolveExit) => driver.on("close", resolveExit));
-const address = "http://127.0.0.1:4445";
+const address = "http://127.0.0.1:4444";
 let session;
 async function request(path, body, method = "POST") {
     const response = await fetch(address + path, {
