@@ -66,7 +66,17 @@ struct LayoutOptions {
     trash: bool,
     reviews: bool,
     loot: DropView,
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "icon_count"
+    )]
+    icons_per_row: Option<u8>,
     hidden_items: Vec<String>,
+}
+
+fn icon_count<'de, D: serde::Deserializer<'de>>(value: D) -> Result<Option<u8>, D::Error> {
+    serde::Deserialize::deserialize(value).map(Some)
 }
 
 #[derive(serde::Serialize, serde::Deserialize)]
@@ -80,6 +90,9 @@ pub struct OverlayLayouts {
 
 fn validate_layouts(layouts: &OverlayLayouts) -> Result<(), String> {
     for view in [&layouts.pace, &layouts.strip, &layouts.drops] {
+        if view.icons_per_row.is_some_and(|n| !(5..=8).contains(&n)) {
+            return Err("Choose between 5 and 8 overlay icons per row.".into());
+        }
         if !(view.timer || view.rate || view.net || view.trash)
             && matches!(view.loot, DropView::Off)
         {
@@ -128,4 +141,53 @@ pub(super) fn save_layouts(
     validate_layouts(layouts)?;
     let value = serde_json::to_string(layouts).map_err(|error| error.to_string())?;
     save_settings(connection, &[(LAYOUTS_KEY, Some(&value))])
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+
+    #[test]
+    fn icon_widths_are_optional_and_saved_independently_of_drop_view() {
+        let mut connection = Connection::open_in_memory().unwrap();
+        crate::persistence::migrate(&mut connection).unwrap();
+        let options = json!({
+            "spot": true, "timer": true, "rate": true, "net": true, "trash": false,
+            "reviews": true, "loot": "icons", "hiddenItems": ["Black Stone"]
+        });
+        let mut value = json!({"active":"pace", "pace":options, "strip":options, "drops":options});
+        save_settings(&mut connection, &[(LAYOUTS_KEY, Some(&value.to_string()))]).unwrap();
+        let old = load_layouts(&connection).unwrap().unwrap();
+        assert!(old.pace.icons_per_row.is_none());
+        assert_eq!(serde_json::to_value(old).unwrap(), value);
+
+        value["pace"]["iconsPerRow"] = 7.into();
+        value["strip"]["loot"] = "off".into();
+        value["strip"]["iconsPerRow"] = 5.into();
+        value["drops"]["loot"] = "rows".into();
+        value["drops"]["iconsPerRow"] = 8.into();
+        let mut layouts: OverlayLayouts = serde_json::from_value(value.clone()).unwrap();
+        save_layouts(&mut connection, &layouts).unwrap();
+        for invalid in [0, 4, 9, 255] {
+            layouts.strip.icons_per_row = Some(invalid);
+            assert!(save_layouts(&mut connection, &layouts).is_err());
+        }
+        assert_eq!(
+            serde_json::to_value(load_layouts(&connection).unwrap()).unwrap(),
+            value
+        );
+        for invalid in [
+            json!(4),
+            json!(9),
+            json!(6.5),
+            json!("7"),
+            json!(-1),
+            json!(null),
+        ] {
+            value["drops"]["iconsPerRow"] = invalid;
+            save_settings(&mut connection, &[(LAYOUTS_KEY, Some(&value.to_string()))]).unwrap();
+            assert!(load_layouts(&connection).is_err());
+        }
+    }
 }

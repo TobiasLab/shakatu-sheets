@@ -1,11 +1,12 @@
-import { memo, type ReactNode, useMemo } from "react";
+import { memo, type ReactNode, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { getDropIcon, getGrindSpot } from "../../data/grindSpots";
 import { calculateEntryTotals, calculateQuantityPerHour } from "../../domain/session";
 import { formatDuration, formatSilver, silverStyle } from "../../format";
 import { useElapsedTime } from "../../hooks/useElapsedTime";
 import { Icon } from "../Icon/Icon";
 import { OverlayTimerButton } from "./OverlayTimerButton";
-import { aggregateDrops, formatOverlaySilver, type OverlaySnapshot } from "./overlaySnapshot";
+import { iconGrid } from "./overlayLayouts";
+import { aggregateDrops, type OverlaySnapshot } from "./overlaySnapshot";
 import styles from "./SessionOverlay.module.css";
 
 const quantityFormatter = new Intl.NumberFormat("en", { maximumFractionDigits: 0 });
@@ -35,6 +36,12 @@ export function OverlayPanel({ session, layout, options, pendingReviews, visible
         [drops, options.hiddenItems],
     );
     const strip = layout === "strip";
+    const empty = drops.length ? "All drops hidden" : "No drops yet";
+    const iconStatus = options.loot === "icons" && !visibleDrops.length && (
+        <span className={styles.IconStatus} role="status">
+            {empty}
+        </span>
+    );
     const timer = options.timer && (
         <div className={styles.Clock} data-status={session.status}>
             <span>{session.status === "paused" ? "Paused" : strip ? "Time" : "Session time"}</span>
@@ -82,7 +89,8 @@ export function OverlayPanel({ session, layout, options, pendingReviews, visible
             )}
         </section>
     );
-    const attention = pendingReviews === 1 ? "1 drop needs attention" : `${pendingReviews} drops need attention`;
+    const attention =
+        pendingReviews === 1 ? "1 review entry needs attention" : `${pendingReviews} review entries need attention`;
     return (
         <>
             {strip && options.spot && <div className={styles.Spot}>{spot.name}</div>}
@@ -93,6 +101,7 @@ export function OverlayPanel({ session, layout, options, pendingReviews, visible
                     </span>
                 )}
                 {strip && metrics}
+                {!strip && iconStatus}
                 {options.reviews && pendingReviews > 0 && (
                     <span className={styles.Pending} title={attention}>
                         <span className="sr-only">{attention}</span>
@@ -115,13 +124,15 @@ export function OverlayPanel({ session, layout, options, pendingReviews, visible
                     </>
                 )}
             </header>
+            {strip && iconStatus}
             {!strip && metrics}
             {options.loot !== "off" && (
                 <OverlayDrops
                     drops={visibleDrops}
                     grindSpotId={grindSpotId}
                     elapsedMs={options.loot === "rows" ? elapsedMs : null}
-                    filtered={drops.length > 0}
+                    preview={!controls}
+                    emptyText={empty}
                 />
             )}
         </>
@@ -138,7 +149,7 @@ function OverlaySilver({ value, label, primary = false }: { value: number | null
                 <span className="sr-only">
                     {title}: {fullAmount}
                 </span>
-                <span aria-hidden="true">{value === null ? "—" : formatOverlaySilver(value)}</span>
+                <span aria-hidden="true">{value === null ? "—" : formatSilver(value, true)}</span>
             </strong>
         </div>
     );
@@ -148,14 +159,41 @@ const OverlayDrops = memo(function OverlayDrops({
     drops,
     grindSpotId,
     elapsedMs,
-    filtered,
+    preview,
+    emptyText,
 }: {
     drops: ReturnType<typeof aggregateDrops>;
     grindSpotId: string;
     elapsedMs: number | null;
-    filtered: boolean;
+    preview: boolean;
+    emptyText: string;
 }) {
     const rows = elapsedMs !== null;
+    const list = useRef<HTMLUListElement>(null);
+    const [overflow, setOverflow] = useState(false);
+    const [emptySlots, setEmptySlots] = useState(0);
+    useLayoutEffect(() => {
+        const element = list.current;
+        const area = element?.parentElement;
+        if (!element || !area) return;
+        const measure = () => {
+            if (rows) {
+                setOverflow(element.scrollHeight > element.clientHeight);
+                return;
+            }
+            const width = area.getBoundingClientRect().width;
+            const height = element.getBoundingClientRect().height;
+            const scrollbar = element.offsetWidth - element.clientWidth;
+            const { columns, empty } = iconGrid(width - 24, preview ? 0 : height, drops.length);
+            element.style.setProperty("--end-space", `${12 - scrollbar}px`);
+            element.style.setProperty("--columns", String(columns));
+            setEmptySlots(empty);
+        };
+        measure();
+        const observer = new ResizeObserver(measure);
+        observer.observe(element);
+        return () => observer.disconnect();
+    }, [rows, drops.length, preview]);
     const items = useMemo(
         () =>
             drops.map(({ name, quantity }) => ({
@@ -166,39 +204,52 @@ const OverlayDrops = memo(function OverlayDrops({
             })),
         [drops, grindSpotId],
     );
+    if (rows && !items.length) return <p className={styles.Empty}>{emptyText}</p>;
+    const loot = (
+        <ul
+            ref={list}
+            className={rows ? styles.Rows : styles.Drops}
+            aria-label="Dropped items"
+            data-drop-count={items.length}
+            aria-hidden={!items.length}
+            tabIndex={items.length ? 0 : undefined}
+        >
+            {items.map(({ name, quantity, icon, formatted }) => {
+                const rate = rows ? hourly(quantity, elapsedMs) : null;
+                const label = `${name}: ${formatted}${rate === null ? "" : `, ${rate} per hour`}`;
+                return (
+                    <li key={name} title={label} aria-label={label}>
+                        {icon ? (
+                            <img src={icon} alt="" />
+                        ) : (
+                            <span className={styles.Fallback} aria-hidden="true">
+                                {name.slice(0, 2)}
+                            </span>
+                        )}
+                        {rows && <span className={styles.Item}>{name}</span>}
+                        <span className={styles.Quantity}>
+                            {!rows && quantity >= 100_000 ? badgeFormatter.format(quantity) : formatted}
+                        </span>
+                        {rows && <span className={styles.Hourly}>{rate}</span>}
+                    </li>
+                );
+            })}
+            {!rows &&
+                Array.from({ length: emptySlots }, (_, index) => (
+                    // biome-ignore lint/suspicious/noArrayIndexKey: These empty positions have no item identity.
+                    <li key={index} data-slot="empty" aria-hidden="true" />
+                ))}
+        </ul>
+    );
+    if (!rows) return <div className={styles.IconArea}>{loot}</div>;
     return (
         <>
-            {rows && drops.length > 0 && (
-                <div className={styles.Legend} aria-hidden="true">
-                    <span>Item</span>
-                    <span>Qty</span>
-                    <span>Per hour</span>
-                </div>
-            )}
-            {/* biome-ignore lint/a11y/noNoninteractiveTabindex: The loot list scrolls independently and needs keyboard access. */}
-            <ul className={rows ? styles.Rows : styles.Drops} aria-label="Dropped items" tabIndex={0}>
-                {items.map(({ name, quantity, icon, formatted }) => {
-                    const rate = rows ? hourly(quantity, elapsedMs) : null;
-                    const label = `${name}: ${formatted}${rate === null ? "" : `, ${rate} per hour`}`;
-                    return (
-                        <li key={name} title={label} aria-label={label}>
-                            {icon ? (
-                                <img src={icon} alt="" />
-                            ) : (
-                                <span className={styles.Fallback} aria-hidden="true">
-                                    {name.slice(0, 2)}
-                                </span>
-                            )}
-                            {rows && <span className={styles.Item}>{name}</span>}
-                            <span className={styles.Quantity}>
-                                {!rows && quantity >= 100_000 ? badgeFormatter.format(quantity) : formatted}
-                            </span>
-                            {rows && <span className={styles.Hourly}>{rate}</span>}
-                        </li>
-                    );
-                })}
-            </ul>
-            {drops.length === 0 && <p className={styles.Empty}>{filtered ? "All drops hidden" : "No drops yet"}</p>}
+            <div className={styles.Legend} aria-hidden="true">
+                <span>Item{overflow && ` · ${items.length}`}</span>
+                <span>Qty</span>
+                <span>Per hour</span>
+            </div>
+            {loot}
         </>
     );
 });

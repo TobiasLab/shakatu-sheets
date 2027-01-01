@@ -77,6 +77,33 @@
 .Loot .Heading button {
     flex: none;
 }
+.Columns,
+.Shown {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    margin-top: 10px;
+}
+.Choices input[type="search"],
+.Columns select {
+    height: var(--control-height);
+    padding: 0 8px;
+}
+.Columns select {
+    width: 102px;
+}
+.Choices input[type="search"] {
+    margin-top: 4px;
+}
+.Shown {
+    margin-bottom: 4px;
+    font-size: 11px;
+    color: var(--muted);
+}
+.Shown b {
+    font-weight: 550;
+}
 .Count {
     display: block;
     grid-column: 1 / -1;
@@ -84,7 +111,7 @@
     color: var(--muted);
 }
 .Items {
-    max-height: 251px;
+    height: 192px;
     overflow-y: auto;
     scrollbar-width: thin;
     padding: 4px 6px;
@@ -116,15 +143,12 @@
     padding-bottom: 12px;
     min-width: 0;
 }
-.Center > div {
-    border-radius: var(--panel-radius);
-}
 @media (max-width: 1240px) {
     .Editor {
         grid-column: 1 / -1;
     }
 }
-@container (max-width: 625px) {
+@container (max-width: 696px) {
     .Body {
         grid-template-columns: minmax(0, 1fr);
     }
@@ -133,12 +157,33 @@
         border-left: 0;
         border-bottom: 1px solid var(--line);
     }
+    .Center {
+        padding-bottom: 0;
+    }
     .Choices {
         display: grid;
-        grid-template-columns: repeat(2, minmax(0, 1fr));
-        column-gap: 18px;
+        grid-template-columns: repeat(auto-fit, minmax(162px, 1fr));
+        column-gap: 12px;
+    }
+    .Loot {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 8px 12px;
+    }
+    .Loot :global(.segmented) {
+        flex: 1 1 178px;
+        margin-top: 0;
+    }
+    .Columns {
+        margin-top: 0;
+    }
+    .Items {
+        height: 144px;
     }
     .Loot,
+    .Choices input[type="search"],
+    .Shown,
     .Items,
     .Choices > .Heading {
         grid-column: 1 / -1;

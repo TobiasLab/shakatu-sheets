@@ -14,7 +14,7 @@ import { usePersistedSetting } from "./hooks/usePersistedSetting";
 import { loadLootFont, saveLootFont } from "./api/lootFont";
 import { useSelfImprovement } from "./hooks/useSelfImprovement";
 import { useMarketPrices } from "./hooks/useMarketPrices";
-import { getGrindSpot, getMarketItemIds } from "./data/grindSpots";
+import { getGrindSpot, getGrindSpotDrops } from "./data/grindSpots";
 import { SettingsView } from "./views/Settings/Settings";
 import { defaultLayouts } from "./components/SessionOverlay/overlayLayouts";
 import { loadOverlayLayouts, saveOverlayLayouts, loadOverlayOpacity, requestOverlayTimer, saveOverlayOpacity } from "./api/sessionOverlay";
@@ -35,11 +35,11 @@ function Harness() {
     const lootFont = usePersistedSetting("korean", loadLootFont, saveLootFont, "in-game font", true);
     const themeSetting = { value: theme, update: setTheme, loaded: true, saving: false, error: "", failedTo: null, retry: () => {}, flush: async () => {} };
     const selfImprovement = useSelfImprovement();
-    const persisted = usePersistedSession(async () => { await Promise.all([layouts.flush(), opacity.flush()]); });
+    const persisted = usePersistedSession(async () => { await Promise.all([layouts.flush(), opacity.flush()]); }, () => {});
     const spot = getGrindSpot(persisted.session.grindSpotId);
     const market = useMarketPrices(persisted.databaseLoaded, persisted.session.region, spot.id);
     const marketController = {
-        session: persisted.session, spot, market, marketItemIds: getMarketItemIds(spot.id),
+        session: persisted.session, spot, market, drops: getGrindSpotDrops(spot.id),
         databaseLoaded: persisted.databaseLoaded, editingDisabled: false, spotEditable: false,
         changeRegion: region => persisted.dispatch({ type: "set-region", region }), changeGrindSpot: () => {},
     };
@@ -56,11 +56,22 @@ function Harness() {
         session: {
             ...persisted.session,
             status,
-            elapsedMs: 3600000,
+            elapsedMs: status === "idle" ? 0 : 3600000,
             startedAt: status === "running" ? Date.now() : null,
             entries: Array.from({ length: count }, (_, i) => createEntry("Item " + i, i + 1, 100000, "vendor")),
         },
     });
+    window.drawOverlay = (count, { layout = "pace", iconsPerRow = 7, hide = 0, repeat = false, theme = "dark", status = "paused" } = {}) => {
+        const entries = Array.from({ length: count }, (_, i) =>
+            createEntry(window.overlayLootNames[i] ?? "Drop " + i, i + 1, i ? 0 : 1375538970, "vendor")
+        );
+        if (repeat) entries.push(createEntry(entries[0].name, 2, 0, "vendor"));
+        window.__event("session-overlay-state", {
+            layout, theme, timerEnabled: true, opacity: 100, pendingReviews: count ? 4 : 0,
+            options: { ...defaultLayouts[layout], iconsPerRow, hiddenItems: entries.slice(0, hide).map(item => item.name) },
+            session: { ...window.currentSession, entries, elapsedMs: count ? 5413000 : 0, status, startedAt: null }
+        });
+    };
     window.updateTheme = setTheme;
     window.setPendingReviews = setPendingReviews;
     window.showSettings = setSettingsVisible;
@@ -234,6 +245,149 @@ async function until(expression) {
     }
     throw Error(`Timeout: ${expression} ${await evaluate("document.body.innerText")}`);
 }
+async function viewport(width, height) {
+    await send("Emulation.setDeviceMetricsOverride", { width, height, deviceScaleFactor: 1, mobile: false });
+    await evaluate("new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve())))");
+}
+async function press(key, code) {
+    for (const type of ["keyDown", "keyUp"]) {
+        await send("Input.dispatchKeyEvent", { type, key, code: key, windowsVirtualKeyCode: code });
+    }
+}
+const fits = 'window.__calls.filter(c=>c.command==="adjust_session_overlay" && c.args.action==="fit")';
+
+async function checkOverlayGrid() {
+    const autoFit = async (count) => {
+        await evaluate(`window.__calls=[];window.drawOverlay(${count},{iconsPerRow:6})`);
+        await until(`${fits}.length>0`);
+        const { dx, dy } = await evaluate(`${fits}.at(-1).args`);
+        assert.equal(dx, 344);
+        await viewport(dx, dy);
+        assert.equal(await evaluate(`${fits}.length`), 1, "A single fit accounts for changes in real drops");
+        return dy;
+    };
+    const one = await autoFit(0);
+    assert.equal(await evaluate('document.querySelectorAll("main [data-slot]").length'), 6);
+    assert.equal(await autoFit(7), one + 54);
+    assert.equal(await autoFit(13), one + 108);
+    assert.equal(await autoFit(30), one + 109, "The automatic grid height stops at 180px");
+    assert.equal(await autoFit(1), one, "Removing items lets the grid shrink again");
+    await viewport(343, one);
+    await evaluate("window.__calls=[];window.drawOverlay(7,{iconsPerRow:6})");
+    await until('document.querySelectorAll("main ul li[aria-label]").length===7');
+    assert.equal(await evaluate(`${fits}.length`), 0, "A one-pixel manual resize takes priority");
+
+    await viewport(344, 264);
+    await evaluate("window.__calls=[];window.drawOverlay(0,{iconsPerRow:6})");
+    await until('document.querySelectorAll("main [data-slot]").length===12');
+    assert(
+        await evaluate(`(() => {
+        const list=document.querySelector("main ul");
+        return list.tabIndex<0 && list.ariaHidden==="true" && document.querySelector("main header").innerText.includes("No drops yet")
+            && [...list.children].every(el=>el.ariaHidden==="true" && el.tabIndex<0 && !el.title && !el.children.length
+                && getComputedStyle(el).pointerEvents==="none");
+    })()`),
+    );
+    assert.deepEqual(
+        await evaluate(`[...document.querySelectorAll("main strong [aria-hidden]")].map(el=>el.textContent)`),
+        ["—", "0"],
+    );
+    await evaluate("window.drawOverlay(8,{iconsPerRow:6})");
+    await until('document.querySelectorAll("main [data-slot]").length===4');
+    const tree = await send("Accessibility.getFullAXTree");
+    assert.equal(
+        tree.nodes.filter((node) => node.role?.value === "listitem").length,
+        8,
+        "Only real drops reach the accessible list",
+    );
+    assert.equal(await evaluate(`${fits}.length`), 0);
+    assert.deepEqual(
+        await evaluate(`[...document.querySelectorAll("main strong")].map(el=>[
+        el.querySelector("[aria-hidden]").textContent, el.title, el.querySelector(".sr-only").textContent===el.title])`),
+        [
+            ["914.82M", "Net silver per hour: 914,823,627", true],
+            ["1.38B", "Session net silver: 1,375,538,970", true],
+        ],
+    );
+    await evaluate(
+        'window.firstDrop=document.querySelector("main ul li");window.drawOverlay(8,{iconsPerRow:6,repeat:true})',
+    );
+    await until('window.firstDrop===document.querySelector("main ul li") && window.firstDrop.title.endsWith(": 3")');
+    assert.equal(await evaluate('document.querySelectorAll("main ul li[aria-label]").length'), 8);
+    await evaluate("window.drawOverlay(8,{hide:8})");
+    await until('document.querySelector("main header").innerText.includes("All drops hidden")');
+
+    const geometry = () =>
+        evaluate(`(() => {
+        const panel=document.querySelector("main"), list=panel.querySelector("ul");
+        const rects=[...list.children].map(el=>el.getBoundingClientRect());
+        const first=rects.filter(r=>r.top===rects[0].top);
+        const gap=(innerWidth-26-48*first.length)/(first.length-1);
+        return {
+            columns:first.length, slots:rects.length, empty:list.querySelectorAll("[data-slot]").length,
+            scroll:list.scrollHeight>list.clientHeight,
+            edges:[first[0].left,innerWidth-first.at(-1).right],
+            uniform:first.every((r,i)=>i===0 || Math.abs(r.left-first[i-1].right-gap)<0.1),
+            fits:getComputedStyle(panel).borderRadius==="6px" && panel.scrollWidth===panel.clientWidth &&
+                list.scrollWidth===list.clientWidth && rects.every(r=>r.height===48 && r.width===48)
+        };
+    })()`);
+    await evaluate('window.drawOverlay(8,{theme:"light"})');
+    await until('document.querySelectorAll("main ul li[aria-label]").length===8');
+    for (const width of [320, 343, 344, 345, 377, 397, 398, 399, 451, 452, 453, 479]) {
+        await viewport(width, 376);
+        const grid = await geometry();
+        assert(grid.fits && grid.uniform && !grid.scroll, `Grid at ${width}px: ${JSON.stringify(grid)}`);
+        assert.deepEqual(grid.edges, [13, 13], `Both edges at ${width}px`);
+        assert.equal(grid.columns, Math.floor((width - 20) / 54));
+        if (width === 398) {
+            assert.equal(grid.slots, 28);
+            assert.equal(grid.empty, 20);
+        }
+    }
+    await viewport(398, 376);
+    await evaluate("window.__calls=[];window.drawOverlay(28)");
+    await until('document.querySelectorAll("main ul li[aria-label]").length===28');
+    assert.equal((await geometry()).scroll, false);
+    await evaluate("window.drawOverlay(29)");
+    await until('document.querySelectorAll("main ul li[aria-label]").length===29');
+    const full = await geometry();
+    assert(full.scroll && full.fits && full.columns === 7);
+    assert.deepEqual(full.edges, [13, 13]);
+    await evaluate('document.querySelector("main ul").style.scrollbarWidth="auto"');
+    await viewport(398, 376);
+    assert.deepEqual((await geometry()).edges, [13, 13], "A wide classic scrollbar uses the edge space");
+    await evaluate('document.querySelector("main ul").style.scrollbarWidth=""');
+    await viewport(398, 376);
+    if (process.env.OVERLAY_LAYER_SHELL) {
+        assert(
+            await evaluate(`(() => {
+            const handle=document.createRange();
+            handle.selectNodeContents(document.querySelector('main [aria-label="Resize overlay"]'));
+            const badge=document.querySelector("main li:nth-child(28)").lastElementChild.getBoundingClientRect();
+            return badge.right<=handle.getBoundingClientRect().left;
+        })()`),
+            "The grip stays clear of the lower-right quantity",
+        );
+    }
+    assert.equal(await evaluate(`${fits}.length`), 0);
+    await evaluate('document.querySelector("main ul").focus()');
+    await press("End", 35);
+    await until('document.querySelector("main ul").scrollTop>0');
+
+    await viewport(364, 315);
+    await evaluate('window.drawOverlay(8,{layout:"drops",theme:"light"})');
+    const header = 'document.querySelector("main ul").previousElementSibling';
+    await until(`${header}.firstElementChild.textContent==="Item · 8"`);
+    const positions = () => evaluate(`[...${header}.children].slice(1).map(el=>el.getBoundingClientRect().right)`);
+    const positionsWithCount = await positions();
+    await evaluate('window.drawOverlay(8,{layout:"drops",hide:1})');
+    await until(`${header}.firstElementChild.textContent==="Item · 7"`);
+    await evaluate('window.drawOverlay(8,{layout:"drops",hide:2})');
+    await until(`${header}.firstElementChild.textContent==="Item"`);
+    assert.deepEqual(await positions(), positionsWithCount, "Showing the count leaves both numeric columns in place");
+    console.info("Automatic height, manual grid, item counts, and keyboard scrolling passed");
+}
 const server = await createServer({
     configFile: false,
     optimizeDeps: { include: ["@tauri-apps/api/dpi"] },
@@ -248,7 +402,7 @@ const server = await createServer({
         },
         react(),
     ],
-    server: { host: "127.0.0.1", port: 0 },
+    server: { host: "127.0.0.1", port: 0, hmr: false, watch: null },
 });
 try {
     await send("Page.enable");
@@ -272,8 +426,9 @@ try {
         if (!process.env.BASELINE) assert.equal(hiddenMessages, 0);
         await evaluate("window.openOverlay()");
         await until(
-            `document.querySelector('main time') && document.querySelectorAll('main ul[aria-label] > li').length === ${count}`,
+            `document.querySelector('main time') && document.querySelectorAll('main ul > li[aria-label]').length === ${count}`,
         );
+        await evaluate("new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(()=>resolve())))");
         await evaluate("window.__formats=0;window.__itemFormats=0;window.__calls=[]");
         const start = await evaluate('document.querySelector("main time").textContent');
         await sleep(2200);
@@ -281,6 +436,7 @@ try {
         assert.notEqual(await evaluate('document.querySelector("main time").textContent'), start);
         if (!process.env.BASELINE) {
             assert.equal(await evaluate("window.__itemFormats"), 0, "Timer ticks must not reformat item quantities");
+            assert.equal(await evaluate(`${fits}.length`), 0, "Timer ticks must not refit decorative slots");
         }
         const timerMessages = await sends();
         assert.equal(timerMessages, 0, "Timer ticks must not publish session snapshots");
@@ -298,11 +454,11 @@ try {
         await sleep(100);
         await evaluate("window.openOverlay()");
         await until(
-            `document.documentElement.dataset.theme === "light" && document.querySelectorAll("main ul[aria-label] > li").length === 2 && document.querySelector('main button[aria-label="Resume timer"]') !== null`,
+            `document.documentElement.dataset.theme === "light" && document.querySelectorAll("main ul > li[aria-label]").length === 2 && document.querySelector('main button[aria-label="Resume timer"]') !== null`,
         );
         await evaluate('window.updateSession(1,"finished")');
         await until(
-            'document.querySelectorAll("main ul[aria-label] > li").length === 1 && !document.querySelector("main button[aria-label$=timer]")',
+            'document.querySelectorAll("main ul > li[aria-label]").length === 1 && !document.querySelector("main button[aria-label$=timer]")',
         );
         await evaluate('window.updateSession(0,"idle")');
         await until('document.body.innerText.includes("No drops yet")');
@@ -313,7 +469,7 @@ try {
         await sleep(100);
         assert.equal(await sends(), 0);
         await evaluate("window.openOverlay()");
-        await until('document.querySelectorAll("main ul[aria-label] > li").length === 30');
+        await until('document.querySelectorAll("main ul > li[aria-label]").length === 30');
         assert.equal(await evaluate('document.querySelector("#publisher-error").textContent'), "");
         await evaluate(
             'window.__shown=false;window.__event("session-overlay-visibility-changed");window.__failShow=true',
@@ -328,10 +484,10 @@ try {
         assert.equal(await evaluate(`${pending} === null`), true, "No review count while nothing is pending");
         await evaluate("window.setPendingReviews(3)");
         await until(
-            `${pending}?.title === "3 drops need attention" && ${pending}.querySelector('[aria-hidden]').textContent === "3"`,
+            `${pending}?.title === "3 review entries need attention" && ${pending}.querySelector('[aria-hidden]').textContent === "3"`,
         );
         await evaluate("window.setPendingReviews(1)");
-        await until(`${pending}?.title === "1 drop needs attention"`);
+        await until(`${pending}?.title === "1 review entry needs attention"`);
         await evaluate("window.setPendingReviews(0)");
         await until(`${pending} === null`);
         console.info("Overlay pending review count passed");
@@ -359,12 +515,7 @@ try {
         await until(
             'window.__calls.some(c=>c.command==="adjust_session_overlay" && c.args.action==="fit" && c.args.dx===428 && c.args.dy<90)',
         );
-        await send("Emulation.setDeviceMetricsOverride", {
-            width: 1440,
-            height: 900,
-            deviceScaleFactor: 1,
-            mobile: false,
-        });
+        await viewport(1440, 900);
         const previewInset = await evaluate(`(() => {
             const header = document.querySelector('#appearance [data-layout="strip"] header');
             return header.getBoundingClientRect().right - header.lastElementChild.getBoundingClientRect().right;
@@ -373,13 +524,11 @@ try {
         await evaluate('window.showSettings(false);document.querySelector("#publisher-error").hidden=true');
         await until('!document.querySelector("#appearance")');
         for (const width of [320, 428]) {
-            await send("Emulation.setDeviceMetricsOverride", {
-                width,
-                height: 64,
-                deviceScaleFactor: 1,
-                mobile: false,
-            });
-            const strip = await evaluate(`(() => {
+            await viewport(width, 64);
+            for (const status of ["running", "paused", "finished"]) {
+                await evaluate(`window.drawOverlay(8,{layout:"strip",status:"${status}",theme:"light"})`);
+                await until(`document.querySelector('main [data-status="${status}"]') !== null`);
+                const strip = await evaluate(`(() => {
                 const panel = document.querySelector("main");
                 const close = panel.querySelector('[aria-label="Hide session overlay"]').getBoundingClientRect();
                 const resize = panel.querySelector('[aria-label="Resize overlay"]')?.getBoundingClientRect();
@@ -390,11 +539,12 @@ try {
                     inset: panel.querySelector("header").getBoundingClientRect().right - close.right,
                 };
             })()`);
-            assert(strip.fits, `The ${width}px Strip keeps the timer in view without scrolling`);
-            if (width === 428)
-                assert.equal(strip.inset, previewInset, "The preview reserves the same space after Close");
-            if (process.env.OVERLAY_LAYER_SHELL) {
-                assert(strip.separate, `The ${width}px Strip has separate resize and close targets`);
+                assert(strip.fits, `The ${width}px Strip keeps the timer in view without scrolling`);
+                if (width === 428)
+                    assert.equal(strip.inset, previewInset, "The preview reserves the same space after Close");
+                if (process.env.OVERLAY_LAYER_SHELL) {
+                    assert(strip.separate, `The ${width}px Strip has separate resize and close targets`);
+                }
             }
         }
         await send("Emulation.clearDeviceMetricsOverride");
@@ -428,51 +578,123 @@ try {
         await until('document.activeElement.textContent==="Done"');
         await toggle("Item 0");
         await until(
-            'window.__savedLayouts.drops.hiddenItems.includes("Item 0") && document.querySelectorAll("main ul li").length===29 && document.querySelectorAll("#appearance ul li").length===29',
+            'window.__savedLayouts.drops.hiddenItems.includes("Item 0") && document.querySelectorAll("main ul li[aria-label]").length===29 && document.querySelectorAll("#appearance ul li[aria-label]").length===29',
         );
         assert.equal(await evaluate(net), before, "Hidden drops still contribute to session net");
         await choose("Done");
         await until('document.activeElement.textContent==="Choose items"');
         await choose("Choose items");
         await until('document.activeElement.textContent==="Done"');
-        await send("Input.dispatchKeyEvent", {
-            type: "keyDown",
-            key: "Escape",
-            code: "Escape",
-            windowsVirtualKeyCode: 27,
-        });
-        await send("Input.dispatchKeyEvent", {
-            type: "keyUp",
-            key: "Escape",
-            code: "Escape",
-            windowsVirtualKeyCode: 27,
-        });
+        await press("Escape", 27);
         await until('document.activeElement.textContent==="Choose items"');
         await choose("Strip");
         assert(await evaluate('!document.querySelector("main time")'), "Each layout keeps its own options");
         await choose("Pace");
-        await until('document.querySelectorAll("main ul li").length===30 && !!document.querySelector("main time")');
+        await until(
+            'document.querySelectorAll("main ul li[aria-label]").length===30 && !!document.querySelector("main time")',
+        );
         await choose("Off");
         await until('!document.querySelector("main ul")');
         await choose("Icons");
         await until('!!document.querySelector("main ul li")');
+        const selector = 'document.querySelector("#session-overlay select")';
+        const preview = 'document.querySelector("#session-overlay [data-layout]")';
+        const editor = 'document.getElementById("session-overlay")';
+        await evaluate('window.updateSession(0,"idle")');
+        await until(`${editor}.innerText.includes("Sample preview")`);
+        await choose("Choose items");
+        await until(`${editor}.innerText.includes("sample drops")`);
+        await choose("Done");
+        await evaluate('window.updateSession(8,"paused")');
+        await until(`${preview}.querySelectorAll("li[aria-label]").length === 8`);
+        await choose("Choose items");
+        await toggle("Item 0");
+        await toggle("Item 1");
+        await until(`${editor}.innerText.includes("Pace items") && ${editor}.innerText.includes("6 of 8 collected")`);
+        const selected = `${editor}.innerText.match(/\\d+ of \\d+ selected · All spots/)?.[0]`;
+        const catalog = await evaluate(selected);
+        assert(catalog);
+        await evaluate(`${editor}.querySelector('input[type="search"]').focus()`);
+        await send("Input.insertText", { text: "ITEM 0" });
+        await until(`${editor}.querySelectorAll('[role="switch"]').length === 1`);
+        assert.equal(await evaluate(selected), catalog);
+        await send("Input.insertText", { text: "xyz" });
+        await until(`${editor}.innerText.includes("No matching items")`);
+        await press("Escape", 27);
+        await until('document.activeElement.textContent==="Choose items"');
+        await choose("Choose items");
+        await toggle("Item 0");
+        await toggle("Item 1");
+        await choose("Done");
+        await viewport(960, 680);
+        assert.equal(await evaluate(`${selector}.value`), "auto");
+        await evaluate(`${selector}.focus()`);
+        for (const [columns, width] of [
+            [5, 320],
+            [6, 344],
+            [7, 398],
+            [8, 452],
+        ]) {
+            await evaluate("window.__calls=[]");
+            await press("ArrowDown", 40);
+            await until(`${selector}.value==="${columns}" && ${preview}.offsetWidth===${width} &&
+                ${preview}.querySelectorAll("li").length===${Math.ceil(8 / columns) * columns} &&
+                ${fits}.some(c=>c.args.dx===${width})`);
+            assert(await evaluate(`document.activeElement===${selector}`), "Changing width keeps keyboard focus");
+        }
+        for (const width of [1440, 1280, 960, 900, 640]) {
+            await viewport(width, 680);
+            assert(await evaluate(`${preview}.offsetWidth===452 && ${editor}.scrollWidth===${editor}.clientWidth`));
+        }
+        await viewport(1100, 734);
+        await choose("Rows");
+        assert(await evaluate(`!${selector} && ${preview}.offsetWidth===360`));
+        await choose("Off");
+        assert(await evaluate(`!${selector} && ${preview}.offsetWidth===360`));
+        await choose("Icons");
+        await until(`${selector}.value==="8"`);
+        await choose("Drops");
+        await choose("Icons");
+        assert.equal(await evaluate(`${selector}.value`), "auto");
+        await choose("Pace");
+        await until(`${selector}.value==="8"`);
+        const setColumns = async (columns) =>
+            evaluate(`(() => {
+            const select=${selector};
+            select.value="${columns}";
+            select.dispatchEvent(new Event("change",{bubbles:true}));
+        })()`);
+        await setColumns(6);
+        await setColumns(5);
+        await setColumns(7);
+        await until("window.__savedLayouts.pace.iconsPerRow===7");
+        await evaluate("window.showSettings(false)");
+        await viewport(398, 376);
+        await evaluate("window.__calls=[];document.querySelector('[aria-label=\"Hide session overlay\"]').click()");
+        await until("!window.__shown");
+        await evaluate("window.updateSession(20)");
+        await evaluate("window.openOverlay()");
+        await until('document.querySelectorAll("main ul li[aria-label]").length===20');
+        assert.equal(await evaluate(`${fits}.length`), 0, "A manual size survives reopening with new drops");
+        await viewport(1100, 734);
+        await evaluate("window.showSettings(true)");
+        await until(`${selector}?.value==="7"`);
         await evaluate("window.__failLayouts=true");
-        await toggle("Trash / hour");
+        await setColumns("auto");
         await until('document.body.innerText.includes("Synthetic layout save failure")');
+        assert.equal(await evaluate("window.__savedLayouts.pace.iconsPerRow"), 7);
         await evaluate("window.__failLayouts=false");
         await choose("Retry save");
-        await until("!window.__savedLayouts.pace.trash");
-        await toggle("Trash / hour");
+        await until("window.__savedLayouts.pace.iconsPerRow===undefined");
+        await evaluate("window.updateSession(30)");
+        await until(`${preview}.querySelectorAll("li[aria-label]").length===30`);
         console.info("Overlay layout, filtering, preview and retry passed");
         // Resize with large/negative earnings and a scrolling loot list: values must retain their unit and position.
         await evaluate('window.showSettings(false);document.querySelector("#publisher-error").style.display="none"');
         await until('!document.querySelector("#overlay-opacity")');
-        await send("Emulation.setDeviceMetricsOverride", {
-            width: 360,
-            height: 208,
-            deviceScaleFactor: 1,
-            mobile: false,
-        });
+        await checkOverlayGrid();
+        await evaluate("window.drawOverlay(8)");
+        await viewport(360, 208);
         assert(
             await evaluate(`parseFloat(getComputedStyle(document.querySelector("main strong")).fontSize) >= 27`),
             "Pace keeps the full-size rate at the native 208px height",
@@ -481,16 +703,9 @@ try {
             session:{...window.currentSession,status:"paused",elapsedMs:3600000,startedAt:null,
                 entries:[{...window.currentSession.entries[0],name:window.overlayLootNames[0],quantity:1234567,unitPrice:0}]},
             theme:"dark",timerEnabled:true,opacity:100,pendingReviews:0})`);
-        const fits = 'window.__calls.filter(c=>c.command==="adjust_session_overlay" && c.args.action==="fit")';
         await until(`${fits}.length>0`);
         const fit = await evaluate(`${fits}.at(-1).args`);
-        const resize = (height) =>
-            send("Emulation.setDeviceMetricsOverride", {
-                width: fit.dx,
-                height,
-                deviceScaleFactor: 1,
-                mobile: false,
-            });
+        const resize = (height) => viewport(fit.dx, height);
         await resize(fit.dy);
         await sleep(100);
         assert(
@@ -513,18 +728,13 @@ try {
         assert.equal(await evaluate(`${fits}.length`), 0, "A manual size survives later reflows");
         await send("Emulation.clearDeviceMetricsOverride");
         for (const width of [480, 380, 360, 320]) {
-            await send("Emulation.setDeviceMetricsOverride", {
-                width,
-                height: 180,
-                deviceScaleFactor: 1,
-                mobile: false,
-            });
+            await viewport(width, 180);
             let previousLeft = null;
             for (const [amount, expected] of [
                 [300990000, "300.99M"],
-                [999999999, "999.99M"],
+                [999999999, "1B"],
                 [-300990000, "−300.99M"],
-                [9007199254740991, "9007.19T"],
+                [9007199254740991, "9007.2T"],
             ]) {
                 for (const theme of ["dark", "light"]) {
                     await evaluate(`window.__event("session-overlay-state", {...window.layout,
@@ -542,8 +752,9 @@ try {
                         const header=document.querySelector('main header').getBoundingClientRect();
                         const loot=document.querySelector('[aria-label="Dropped items"]');
                         const stats=[...document.querySelectorAll('[aria-label="Session earnings"] strong')];
-                        return {headerHeight:header.height, lootTop:loot.getBoundingClientRect().top-main.top,
-                            lootHeight:loot.clientHeight, scrolls:loot.scrollHeight>loot.clientHeight,
+                        const area=loot.parentElement.getBoundingClientRect();
+                        return {headerHeight:header.height, lootTop:area.top-main.top,
+                            lootHeight:area.height, scrolls:loot.scrollHeight>loot.clientHeight,
                             left:stats.map(el=>el.getBoundingClientRect().left),
                             fits:stats.every(el=>{
                                 const value=[...el.querySelectorAll('[aria-hidden]')].find(s=>getComputedStyle(s).display!=='none');
@@ -561,7 +772,7 @@ try {
                     assert(
                         geometry.headerHeight <= 40 &&
                             geometry.lootTop + geometry.lootHeight <= 180 &&
-                            geometry.lootHeight >= 70,
+                            geometry.lootHeight >= 71,
                         JSON.stringify(geometry),
                     );
                     assert(
@@ -612,18 +823,7 @@ try {
                 clickCount: 1,
             });
             await until('document.querySelector("main [role=status]")?.textContent.includes("Moving")');
-            await send("Input.dispatchKeyEvent", {
-                type: "keyDown",
-                key: "ArrowRight",
-                code: "ArrowRight",
-                windowsVirtualKeyCode: 39,
-            });
-            await send("Input.dispatchKeyEvent", {
-                type: "keyUp",
-                key: "ArrowRight",
-                code: "ArrowRight",
-                windowsVirtualKeyCode: 39,
-            });
+            await press("ArrowRight", 39);
             await send("Input.dispatchMouseEvent", {
                 type: "mouseMoved",
                 x: rect.x + 80,
@@ -749,12 +949,7 @@ try {
                 `[...document.querySelectorAll('main button')].find(b=>b.getAttribute('aria-label')==='${label}').click()`,
             );
         }
-        await send("Emulation.setDeviceMetricsOverride", {
-            width: 320,
-            height: 250,
-            deviceScaleFactor: 1,
-            mobile: false,
-        });
+        await viewport(320, 250);
         await evaluate("window.__dropTimer=true");
         await clickTimer("Pause timer");
         await until('document.body.innerText.includes("did not respond")');
@@ -766,12 +961,7 @@ try {
             "A timer error must leave the control enabled and inside the narrow overlay",
         );
         await evaluate("window.__dropTimer=false");
-        await send("Emulation.setDeviceMetricsOverride", {
-            width: 1000,
-            height: 800,
-            deviceScaleFactor: 1,
-            mobile: false,
-        });
+        await viewport(1000, 800);
         await clickTimer("Pause timer");
         await until(
             'window.__savedSession.status === "paused" && !!document.querySelector(\'[aria-label="Resume timer"]:not(:disabled)\')',
@@ -807,6 +997,7 @@ try {
             'window.__savedSession.status === "running" && !!document.querySelector(\'[aria-label="Pause timer"]:not(:disabled)\')',
         );
         await setOpacity(85);
+        await setColumns(7);
         await evaluate('window.__event("tauri://close-requested", {})');
         assert.match(
             await evaluate(`window.requestTimer(window.currentSession.id, 'pause').then(()=>'',String)`),
@@ -814,7 +1005,16 @@ try {
         );
         await until("window.__destroyed");
         assert.equal(await evaluate("window.__savedOpacity"), 85);
-        console.info("Overlay timer actions, stale requests, and save-before-close passed");
+        assert.equal(await evaluate("window.__savedLayouts.pace.iconsPerRow"), 7);
+        const saved = await evaluate("window.__savedLayouts");
+        await send("Page.addScriptToEvaluateOnNewDocument", {
+            source: `window.__savedLayouts=${JSON.stringify(saved)}`,
+        });
+        await send("Page.navigate", { url: `${server.resolvedUrls.local[0]}?reopened` });
+        await until(
+            `location.search==="?reopened" && window.databaseLoaded && ${selector}?.value==="7" && ${preview}?.offsetWidth===398`,
+        );
+        console.info("Overlay timer actions, stale requests, save-before-close, and restart passed");
     }
     assert.deepEqual(browserErrors, []);
 } finally {
