@@ -4,7 +4,12 @@ import { LearningFeedback } from "../../components/LearningFeedback/LearningFeed
 import { QuantityImage } from "../../components/QuantityImage/QuantityImage";
 import { formatRelativeDay, formatTimestamp } from "../../format";
 import type { useSelfImprovement } from "../../hooks/useSelfImprovement";
-import type { LearningEvidence, LearningProfile, QuantityExample } from "../../recognition/quantityLearning";
+import {
+    type LearningEvidence,
+    type LearningProfile,
+    MIN_LABEL_EXAMPLES,
+    type QuantityExample,
+} from "../../recognition/quantityLearning";
 import styles from "./SelfImprovementSettings.module.css";
 import settingsStyles from "./Settings.module.css";
 
@@ -46,7 +51,13 @@ function RecoveryChecks({ evidence }: { evidence: readonly LearningEvidence[] })
                             <td>{entry.wrong}</td>
                             <td>{entry.alternativesCorrect}</td>
                             <td data-ready={entry.eligible}>
-                                {entry.eligible ? "Ready" : entry.wrong > 0 ? "Blocked" : "Not ready"}
+                                {entry.eligible
+                                    ? "Ready"
+                                    : entry.wrong > 0
+                                      ? "Blocked"
+                                      : entry.checked < MIN_LABEL_EXAMPLES
+                                        ? `${MIN_LABEL_EXAMPLES - entry.checked} more`
+                                        : "Not ready"}
                             </td>
                         </tr>
                     ))}
@@ -205,7 +216,9 @@ export function SelfImprovementSettings({ learning }: { learning: ReturnType<typ
             </div>
             <div className={settingsStyles.SettingsForm}>
                 <p>
-                    Help the app recognize loot by confirming captures in Needs attention. Examples stay on this device.
+                    {state.examples.length > 0
+                        ? `${state.examples.length} ${state.examples.length === 1 ? "example" : "examples"} saved on this device. Turning learning off keeps them.`
+                        : "Confirm captures in Needs attention to help recognize loot. Examples stay on this device."}
                 </p>
                 {!learning.available ? (
                     <p>Self-improvement is available in the desktop app.</p>
@@ -233,10 +246,10 @@ export function SelfImprovementSettings({ learning }: { learning: ReturnType<typ
                             </label>
                             <label className={styles.Option}>
                                 <span>
-                                    <strong>Auto allow</strong>
+                                    <strong>Add matching drops automatically</strong>
                                     <small>
-                                        Add unreadable drops automatically when their labels are ready and at least 3
-                                        frames agree. Otherwise, suggest them in Needs attention.
+                                        Requires ready labels and agreement across at least 3 frames. Other suggestions
+                                        stay in Needs attention.
                                     </small>
                                 </span>
                                 <input
@@ -279,14 +292,18 @@ export function SelfImprovementSettings({ learning }: { learning: ReturnType<typ
                         )}
                         <details className={styles.Library}>
                             <summary>
-                                Automatic recovery checks {state.enabled && !busy && <span>{eligibleCount} ready</span>}
+                                Automatic recovery checks{" "}
+                                {state.enabled && !busy && (
+                                    <span>
+                                        {eligibleCount} {eligibleCount === 1 ? "label" : "labels"} ready
+                                    </span>
+                                )}
                             </summary>
                             <div className={styles.LibraryBody}>
                                 <p>
-                                    Each example is checked against the other examples of its setup. A label is ready
-                                    with at least 4 examples, all recognized correctly, plus 1 correct check of another
-                                    label. An example that matches another label blocks both labels. Delete it if it is
-                                    mislabeled; otherwise more examples of its label resolve it.
+                                    Each label needs at least {MIN_LABEL_EXAMPLES} examples for the same setup, all
+                                    recognized correctly, and a correct check of another label. A conflicting match
+                                    blocks both labels.
                                 </p>
                                 {!state.enabled ? (
                                     <p>Checks run while Learn from my corrections is on.</p>

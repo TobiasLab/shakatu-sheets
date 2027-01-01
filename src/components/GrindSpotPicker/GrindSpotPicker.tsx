@@ -86,14 +86,16 @@ export function GrindSpotPicker({
         return summary ? netPerHour(summary) : null;
     };
     const results =
-        sort === "rate"
+        sort === "rate" && stats
             ? [...filtered].sort((a, b) => {
                   const first = rateOf(a.id);
                   const second = rateOf(b.id);
-                  if (first === null || second === null) return first === second ? 0 : first === null ? 1 : -1;
+                  if (first === null && second === null) return Number(stats.has(b.id)) - Number(stats.has(a.id));
+                  if (first === null || second === null) return first === null ? 1 : -1;
                   return second - first;
               })
             : filtered;
+    const recorded = stats ? results.filter((candidate) => stats.has(candidate.id)).length : 0;
 
     async function loadStats() {
         if (!region) return;
@@ -148,7 +150,10 @@ export function GrindSpotPicker({
                     <>
                         <img src={spot.trash.icon} alt="" width={40} height={40} />
                         <div className={styles.Identity}>
-                            <span>Grind spot</span>
+                            <span>
+                                Grind spot{region && ` · ${region.toUpperCase()}`}
+                                {locked && " · Locked"}
+                            </span>
                             <h2>
                                 <SpotName name={spot.name} />
                             </h2>
@@ -156,10 +161,12 @@ export function GrindSpotPicker({
                     </>
                 )}
                 {locked ? (
-                    <span className={styles.LockNote}>
-                        <Icon name="lock" size={14} />
-                        Grind spot locked for this session
-                    </span>
+                    compact && (
+                        <span className={styles.LockNote}>
+                            <Icon name="lock" size={14} />
+                            Grind spot locked for this session
+                        </span>
+                    )
                 ) : (
                     <button
                         className="button"
@@ -169,6 +176,7 @@ export function GrindSpotPicker({
                         onClick={() => {
                             setQuery("");
                             setFilter("All");
+                            setStats(null);
                             dialog.current?.showModal();
                             search.current?.focus();
                             void loadStats();
@@ -256,6 +264,7 @@ export function GrindSpotPicker({
                     ))}
                     <span role="status">
                         {results.length} {results.length === 1 ? "spot" : "spots"}
+                        {stats && region && ` · ${recorded} recorded in ${region.toUpperCase()}`}
                     </span>
                     {stats && stats.size > 0 && (
                         <fieldset className="segmented">
@@ -286,7 +295,7 @@ export function GrindSpotPicker({
                         </p>
                     ) : (
                         <ul className={styles.List} ref={list} onKeyDown={(event) => moveFocus(event, list.current)}>
-                            {results.map((candidate) => {
+                            {results.map((candidate, index) => {
                                 const summary = stats?.get(candidate.id);
                                 const rate = summary ? netPerHour(summary) : null;
                                 const statsId = `${titleId}-${candidate.id}`;
@@ -294,8 +303,14 @@ export function GrindSpotPicker({
                                     <li
                                         key={candidate.id}
                                         className={styles.Row}
+                                        data-unplayed-start={sort === "rate" && recorded > 0 && index === recorded}
                                         data-selected={candidate.id === spot.id}
                                     >
+                                        {sort === "rate" && recorded > 0 && index === recorded && (
+                                            <span className={styles.Unplayed}>
+                                                No sessions in {region?.toUpperCase()}
+                                            </span>
+                                        )}
                                         <SelectionButton
                                             className={styles.Choose}
                                             data-spot-choose

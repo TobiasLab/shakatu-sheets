@@ -4,6 +4,9 @@
     gap: 40px;
     align-items: start;
 }
+:global(#workspace):has(.SectionNavigation) {
+    scroll-padding-top: 16px;
+}
 .SectionNavigation {
     position: sticky;
     top: 0;
@@ -24,6 +27,15 @@
     color: var(--text-strong);
     background: var(--hover);
 }
+.SectionNavigation a[href="#session-overlay"] {
+    padding-left: 24px;
+}
+.SectionNavigation a[aria-current] {
+    box-shadow: inset 2px 0 var(--gold);
+    background: var(--hover);
+    color: var(--text-strong);
+    font-weight: 550;
+}
 .Content {
     min-width: 0;
     max-width: 960px;
@@ -43,7 +55,6 @@
 .Preferences > section:first-child {
     padding-top: 4px;
     border-top: 0;
-    scroll-margin-top: 20px;
 }
 .Preferences :global(.panel-heading),
 .SettingsGrid :global(.panel-heading) {
@@ -118,13 +129,15 @@
     font-size: 12px;
     overflow-wrap: anywhere;
 }
+.Preferences {
+    border-bottom: 1px solid var(--line-strong);
+}
 .SectionTitle {
     display: flex;
+    width: fit-content;
     align-items: center;
     gap: 10px;
-    margin: 0;
-    padding: 36px 0 12px;
-    border-top: 1px solid var(--line-strong);
+    margin: 36px 0 12px;
     color: var(--muted);
     font-size: 12px;
     font-weight: 500;
@@ -267,13 +280,19 @@
     overflow-wrap: anywhere;
     display: grid;
     gap: 12px;
-    padding: 14px 16px;
-    border: 1px solid var(--line);
-    border-radius: var(--panel-radius);
-    background: var(--surface);
+    padding: 14px 0;
+    border-top: 1px solid var(--line);
 }
-.MarketDetails :global(.eyebrow) {
-    margin-bottom: 2px;
+.MarketDetails details {
+    margin-top: 8px;
+    font-size: 12px;
+}
+.MarketDetails details p {
+    margin-top: 4px;
+    font-size: 12px;
+}
+.MarketDetails strong[data-fallback="true"] {
+    color: var(--warning);
 }
 .MarketDetails strong {
     font-size: 13px;
@@ -352,20 +371,40 @@
     }
 }
 @media (max-width: 1000px) {
+    :global(#workspace):has(.SectionNavigation) {
+        scroll-padding-top: 64px;
+    }
     .Layout {
         grid-template-columns: minmax(0, 1fr);
         gap: 16px;
     }
     .SectionNavigation {
-        position: static;
+        top: -24px;
+        z-index: 4;
         display: flex;
-        flex-wrap: wrap;
+        overflow-x: auto;
+        padding: 4px;
+        background: var(--canvas);
+        white-space: nowrap;
         gap: 2px;
+        scrollbar-width: thin;
+    }
+    .SectionNavigation a[href="#session-overlay"] {
+        padding-left: 10px;
+    }
+    .SectionNavigation a[aria-current] {
+        box-shadow: inset 0 -2px var(--gold);
+        background: transparent;
     }
     .Preferences > section,
     .SettingsGrid > section {
         gap: 24px;
         grid-template-columns: minmax(120px, 160px) minmax(0, 1fr);
+    }
+}
+@media (max-width: 900px) {
+    .SectionNavigation {
+        top: -20px;
     }
 }
 @media (max-width: 760px) {
@@ -416,4 +455,17 @@
 }
 .DeveloperOptions .Option:has(input:disabled) {
     cursor: default;
+}
+.Configured {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 8px;
+    color: var(--text-soft);
+    font-size: 13px;
+    overflow-wrap: anywhere;
+}
+.Configured strong {
+    color: var(--text-strong);
 }

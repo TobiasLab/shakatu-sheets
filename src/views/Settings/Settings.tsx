@@ -1,4 +1,4 @@
-import { useEffect } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { Theme } from "../../api/preferences";
 import { ConsumablePresetSettings } from "../../components/ConsumablePresets/ConsumablePresetSettings";
 import { Feedback } from "../../components/Feedback/Feedback";
@@ -18,6 +18,101 @@ import { ItemListSettings } from "./ItemListSettings";
 import { OverlaySettings } from "./OverlaySettings";
 import { SelfImprovementSettings } from "./SelfImprovementSettings";
 import styles from "./Settings.module.css";
+
+export type SettingsTarget = "self-improvement" | "market" | "integrations";
+
+const sections = [
+    ["market", "Market"],
+    ["appearance", "Appearance"],
+    ["session-overlay", "Session overlay"],
+    ["capture-preferences", "Capture"],
+    ["items", "Items"],
+    ["self-improvement", "Self-improvement"],
+    ["integrations", "Integrations"],
+    ["consumables", "Consumable presets"],
+];
+
+function goToSection(id: string) {
+    const section = document.getElementById(id);
+    if (!section) return;
+    section.scrollIntoView({ block: "start" });
+    const heading = section.querySelector<HTMLHeadingElement>("h2, h3");
+    (heading ?? section).focus({ preventScroll: true });
+}
+
+function SettingsNavigation({ target }: { target: SettingsTarget | null }) {
+    const [current, setCurrent] = useState("market");
+    const navigation = useRef<HTMLElement>(null);
+    useEffect(() => {
+        if (target) goToSection(target);
+    }, [target]);
+    useEffect(() => {
+        const workspace = navigation.current?.closest("main");
+        if (!workspace) return;
+        const destinations = sections.map(([id]) => document.getElementById(id));
+        function update() {
+            if (!workspace) return;
+            const top =
+                workspace.getBoundingClientRect().top +
+                Number.parseFloat(getComputedStyle(workspace).scrollPaddingTop) +
+                2;
+            let active = "market";
+            for (const section of destinations) {
+                if (section && section.getBoundingClientRect().top <= top) active = section.id;
+            }
+            if (workspace.scrollTop + workspace.clientHeight >= workspace.scrollHeight - 1) {
+                // Both final links can land at the scroll limit on a tall display.
+                const focused = destinations.find((section) => section?.contains(document.activeElement));
+                active = focused && focused.getBoundingClientRect().top >= top - 3 ? focused.id : "consumables";
+            }
+            setCurrent(active);
+        }
+        const observer = new ResizeObserver(update);
+        observer.observe(workspace);
+        for (const section of destinations) if (section) observer.observe(section);
+        workspace.addEventListener("scroll", update);
+        update();
+        return () => {
+            observer.disconnect();
+            workspace.removeEventListener("scroll", update);
+        };
+    }, []);
+
+    useEffect(() => {
+        const index = navigation.current;
+        if (!index) return;
+        const reveal = () => {
+            const link = index.querySelector<HTMLElement>("[aria-current]");
+            if (!link || index.scrollWidth <= index.clientWidth) return;
+            if (link.offsetLeft < index.scrollLeft) index.scrollLeft = link.offsetLeft;
+            else if (link.offsetLeft + link.offsetWidth > index.scrollLeft + index.clientWidth)
+                index.scrollLeft = link.offsetLeft + link.offsetWidth - index.clientWidth;
+        };
+        const observer = new ResizeObserver(reveal);
+        observer.observe(index);
+        reveal();
+        return () => observer.disconnect();
+    }, [current]);
+
+    return (
+        <nav ref={navigation} className={styles.SectionNavigation} aria-label="Settings sections">
+            {sections.map(([id, label]) => (
+                <a
+                    key={id}
+                    href={`#${id}`}
+                    aria-current={current === id ? "location" : undefined}
+                    onClick={(event) => {
+                        event.preventDefault();
+                        setCurrent(id);
+                        goToSection(id);
+                    }}
+                >
+                    {label}
+                </a>
+            ))}
+        </nav>
+    );
+}
 
 // After a failed load, Retry reloads instead of saving the unconfirmed default over the stored value.
 function SettingError({ setting }: { setting: Pick<PersistedSetting<unknown>, "error" | "failedTo" | "retry"> }) {
@@ -45,14 +140,14 @@ export function SettingsView({
     lootFont,
     debugRoiSamples,
     selfImprovement,
-    showSelfImprovement = false,
+    target,
 }: {
     marketController: Pick<
         LiveSessionController,
         | "session"
         | "spot"
         | "market"
-        | "marketItemIds"
+        | "drops"
         | "databaseLoaded"
         | "editingDisabled"
         | "changeRegion"
@@ -71,25 +166,24 @@ export function SettingsView({
     /** Development builds only. */
     debugRoiSamples: PersistedSetting<boolean> | null;
     selfImprovement: ReturnType<typeof useSelfImprovement>;
-    showSelfImprovement?: boolean;
+    target: SettingsTarget | null;
 }) {
     const {
         session,
         spot,
         market,
-        marketItemIds,
+        drops,
         databaseLoaded,
         editingDisabled,
         changeRegion,
         spotEditable,
         changeGrindSpot,
     } = marketController;
-    useEffect(() => {
-        if (showSelfImprovement) {
-            document.getElementById("self-improvement")?.scrollIntoView({ block: "start" });
-            document.getElementById("self-improvement-title")?.focus({ preventScroll: true });
-        }
-    }, [showSelfImprovement]);
+    const region = session.region.toUpperCase();
+    const priced = new Set(market.currentMarketPrices.map((price) => price.itemId));
+    const marketDrops = drops.filter((drop) => drop.marketItemId !== undefined);
+    const missing = marketDrops.filter((drop) => drop.marketItemId !== undefined && !priced.has(drop.marketItemId));
+    const manual = drops.filter((drop) => drop.marketItemId === undefined && drop.unitPrice === null);
     return (
         <>
             <header className="topbar">
@@ -99,20 +193,14 @@ export function SettingsView({
             </header>
 
             <div className={styles.Layout}>
-                <nav className={styles.SectionNavigation} aria-label="Settings sections">
-                    <a href="#market">Market</a>
-                    <a href="#appearance">Appearance</a>
-                    <a href="#capture-preferences">Capture</a>
-                    <a href="#items">Items</a>
-                    <a href="#self-improvement">Self-improvement</a>
-                    <a href="#integrations">Integrations</a>
-                    <a href="#consumables">Consumable presets</a>
-                </nav>
+                <SettingsNavigation target={target} />
                 <div className={styles.Content}>
                     <div className={styles.Preferences}>
                         <section id="market" className="panel" aria-labelledby="market-title">
                             <div className="panel-heading">
-                                <h2 id="market-title">Market</h2>
+                                <h2 id="market-title" tabIndex={-1}>
+                                    Market
+                                </h2>
                             </div>
                             <div className={styles.SettingsForm}>
                                 <FormField label="Region">
@@ -144,37 +232,55 @@ export function SettingsView({
                                 </div>
                                 <div className={styles.MarketDetails} aria-live="polite">
                                     <div>
-                                        <p className="eyebrow">Prices from Arsha</p>
                                         {market.marketPrices === null ? (
-                                            <strong>Reading saved {session.region.toUpperCase()} prices...</strong>
-                                        ) : market.currentMarketPrices.length === 0 ? (
-                                            <>
-                                                <strong>No {session.region.toUpperCase()} prices saved</strong>
-                                                <span>Fetch once from Arsha, or continue with manual unit prices.</span>
-                                            </>
-                                        ) : market.usingFallbackPrices ? (
-                                            <>
-                                                <strong>
-                                                    Using {market.marketPriceRegion?.toUpperCase()} prices from{" "}
-                                                    {formatTimestamp(market.lastPriceFetch)}
-                                                </strong>
-                                                <span>
-                                                    No {session.region.toUpperCase()} snapshot is saved.{" "}
-                                                    {market.currentMarketPrices.length} of {marketItemIds.length}{" "}
-                                                    {market.marketPriceRegion?.toUpperCase()} profile items are used as
-                                                    fallback.
-                                                </span>
-                                            </>
+                                            <strong>Reading saved {region} prices…</strong>
                                         ) : (
                                             <>
-                                                <strong>
-                                                    {session.region.toUpperCase()} prices from{" "}
-                                                    {formatTimestamp(market.lastPriceFetch)}
-                                                </strong>
-                                                <span>
-                                                    {market.currentMarketPrices.length} of {marketItemIds.length}{" "}
-                                                    profile items saved locally.
-                                                </span>
+                                                {priced.size ? (
+                                                    <>
+                                                        <strong data-fallback={market.usingFallbackPrices}>
+                                                            {market.usingFallbackPrices
+                                                                ? `Using ${market.marketPriceRegion?.toUpperCase()} prices for this ${region} session`
+                                                                : `Using saved ${region} prices`}
+                                                        </strong>
+                                                        <span>
+                                                            Arsha · {formatTimestamp(market.lastPriceFetch)} ·{" "}
+                                                            {marketDrops.length - missing.length} of{" "}
+                                                            {marketDrops.length} items priced
+                                                        </span>
+                                                    </>
+                                                ) : (
+                                                    <>
+                                                        <strong>
+                                                            {market.marketError
+                                                                ? "Prices unavailable"
+                                                                : `No saved ${region} prices for this spot`}
+                                                        </strong>
+                                                        <span>Fetch from Arsha or enter unit prices manually.</span>
+                                                    </>
+                                                )}
+                                                {missing.length > 0 && (priced.size > 0 || !market.marketError) && (
+                                                    <details>
+                                                        <summary>
+                                                            {missing.length} {missing.length === 1 ? "item" : "items"}{" "}
+                                                            without saved prices
+                                                        </summary>
+                                                        <p>{missing.map((drop) => drop.name).join(", ")}</p>
+                                                    </details>
+                                                )}
+                                                {manual.length > 0 && (
+                                                    <details>
+                                                        <summary>
+                                                            {manual.length}{" "}
+                                                            {manual.length === 1 ? "item needs" : "items need"} a manual
+                                                            price
+                                                        </summary>
+                                                        <p>
+                                                            Unavailable from Arsha ·{" "}
+                                                            {manual.map((drop) => drop.name).join(", ")}
+                                                        </p>
+                                                    </details>
+                                                )}
                                             </>
                                         )}
                                         {market.marketError && <Feedback tone="error">{market.marketError}</Feedback>}
@@ -183,14 +289,17 @@ export function SettingsView({
                                         className="button"
                                         type="button"
                                         disabled={
-                                            !databaseLoaded || market.fetchingPrices || market.marketPrices === null
+                                            !databaseLoaded ||
+                                            market.fetchingPrices ||
+                                            market.marketPrices === null ||
+                                            !marketDrops.length
                                         }
                                         onClick={market.fetchMarketPrices}
                                     >
                                         {market.fetchingPrices
                                             ? "Fetching..."
-                                            : market.marketPriceRegion !== session.region
-                                              ? `Fetch ${session.region.toUpperCase()} prices`
+                                            : market.marketPriceRegion !== session.region || !priced.size
+                                              ? `Fetch ${region} prices`
                                               : "Refresh prices"}
                                     </button>
                                 </div>
@@ -200,7 +309,9 @@ export function SettingsView({
                         <section id="appearance" className="panel" aria-labelledby="appearance-title">
                             <div className="panel-heading">
                                 <div>
-                                    <h2 id="appearance-title">Appearance</h2>
+                                    <h2 id="appearance-title" tabIndex={-1}>
+                                        Appearance
+                                    </h2>
                                 </div>
                             </div>
                             <div className={styles.SettingsForm}>
@@ -267,7 +378,9 @@ export function SettingsView({
                         <section id="capture-preferences" className="panel" aria-labelledby="capture-preferences-title">
                             <div className="panel-heading">
                                 <div>
-                                    <h2 id="capture-preferences-title">Capture</h2>
+                                    <h2 id="capture-preferences-title" tabIndex={-1}>
+                                        Capture
+                                    </h2>
                                 </div>
                             </div>
                             <div className={styles.SettingsForm}>
@@ -287,19 +400,23 @@ export function SettingsView({
                                     </select>
                                 </FormField>
                                 <p id="loot-font-description">
-                                    Applies when capture next starts.
+                                    Changes apply the next time you start capture.
                                     {lootFont.saving && " Saving…"}
                                 </p>
                                 <SettingError setting={lootFont} />
-                                <button type="button" className="button" onClick={onOpenCapture}>
-                                    Go to capture setup
-                                </button>
+                                {session.status === "finished" ? (
+                                    <p>Start a new session to choose a capture source.</p>
+                                ) : (
+                                    <button type="button" className="button" onClick={onOpenCapture}>
+                                        Go to capture setup
+                                    </button>
+                                )}
                                 <details className={styles.Diagnostics}>
                                     <summary>Privacy & capture details</summary>
                                     <p>
                                         Capture pixels stay in memory and are never uploaded. Self-improvement, when
                                         enabled, stores small item-name and quantity crops from your Needs attention
-                                        corrections on this device; examples stay until deleted or replaced by newer
+                                        corrections on this device. Examples stay until deleted or replaced by newer
                                         examples. Automatic placement scans only the highlighted search area. Confirmed
                                         loot crops are processed by the bundled local OCR worker and recognized results
                                         are added automatically. Otherwise only final coordinates, rare-area
@@ -336,7 +453,9 @@ export function SettingsView({
                         </section>
                         <section id="items" className="panel" aria-labelledby="items-title">
                             <div className="panel-heading">
-                                <h2 id="items-title">Items</h2>
+                                <h2 id="items-title" tabIndex={-1}>
+                                    Items
+                                </h2>
                             </div>
                             <div className={styles.SettingsForm}>
                                 <ItemListSettings itemLists={itemLists} />
@@ -345,7 +464,7 @@ export function SettingsView({
                         </section>
                         <SelfImprovementSettings learning={selfImprovement} />
                     </div>
-                    <h2 id="integrations" className={styles.SectionTitle}>
+                    <h2 id="integrations" tabIndex={-1} className={styles.SectionTitle}>
                         Integrations <span>Optional</span>
                     </h2>
                     <div className={styles.SettingsGrid}>
@@ -356,7 +475,9 @@ export function SettingsView({
                             aria-labelledby="consumables-settings-title"
                         >
                             <div className="panel-heading">
-                                <h2 id="consumables-settings-title">Consumable presets</h2>
+                                <h2 id="consumables-settings-title" tabIndex={-1}>
+                                    Consumable presets
+                                </h2>
                             </div>
                             <ConsumablePresetSettings initialRegion={session.region} disabled={!databaseLoaded} />
                         </section>

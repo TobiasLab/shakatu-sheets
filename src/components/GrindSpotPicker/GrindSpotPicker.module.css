@@ -13,6 +13,7 @@
     flex-wrap: wrap;
 }
 .Selected > img {
+    flex: none;
     width: 44px;
     height: 44px;
     padding: 2px;
@@ -22,8 +23,8 @@
     object-fit: contain;
 }
 .Identity {
-    flex: 1;
-    min-width: min(220px, 100%);
+    max-width: calc(100% - 58px);
+    min-width: 0;
 }
 .Identity > span {
     display: block;
@@ -149,6 +150,19 @@
 }
 .Row:hover {
     background: var(--hover);
+}
+.Row[data-unplayed-start="true"] {
+    margin-top: 34px;
+}
+.Unplayed {
+    position: absolute;
+    bottom: calc(100% + 4px);
+    left: 8px;
+    right: 8px;
+    padding-top: 7px;
+    border-top: 1px solid var(--line);
+    color: var(--muted);
+    font-size: var(--text-label);
 }
 .Row[data-selected="true"] {
     background: var(--surface-raised);
